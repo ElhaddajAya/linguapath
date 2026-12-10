@@ -1,74 +1,32 @@
 // Gère l'envoi et la réception des messages dans une conversation.
-// À chaque message, on envoie TOUT l'historique à OpenAI
-// pour qu'il garde le contexte de la conversation.
+//
+// Version hors ligne (petit modèle local) : on fait 2 appels courts au lieu d'un gros :
+//   1. CORRECTION : un prompt court et strict, température basse → seulement les vraies fautes
+//   2. PERSONNAGE : la réplique du personnage + 3 suggestions, température moyenne
+// Les deux renvoient un JSON forcé (option "format"), et un filtre dans le code
+// enlève les fausses corrections (ex : seulement un point ou un accent en plus).
+// Le résultat envoyé au frontend garde le même format qu'avant.
 
 const Scenario = require('../models/Scenario')
-
-const VALID_ESCAPES = new Set(['"', '\\', '/', 'b', 'f', 'n', 'r', 't', 'u'])
-function repairJson(str)
-{
-    let out = ''
-    let inStr = false
-    for (let i = 0; i < str.length; i++)
-    {
-        const c = str[i]
-        if (c === '\\' && inStr)
-        {
-            const next = str[i + 1]
-            if (VALID_ESCAPES.has(next))
-            {
-                out += c + next
-                i++
-            } else
-            {
-                out += '\\\\'
-            }
-            continue
-        }
-        if (c === '"') inStr = !inStr
-        else if (inStr && c === '\n') { out += '\\n'; continue }
-        else if (inStr && c === '\r') { out += '\\r'; continue }
-        else if (inStr && c === '\t') { out += '\\t'; continue }
-        out += c
-    }
-    return out
-}
-
 const { envoyerMessage } = require('../services/aiService')
 
-// ──────────────────────────────────────────────────────────────
-// Instructions de niveau CECRL — vocabulaire ET longueur de réponse
-// ──────────────────────────────────────────────────────────────
-const niveauInstructions = {
-    'A1': `NIVEAU A1 — DÉBUTANT ABSOLU :
-✅ AUTORISÉ : phrases 3-5 mots MAX, vocabulaire basique du quotidien, présent simple uniquement, une seule question simple.
-❌ INTERDIT : conditionnel, subjonctif, imparfait, futur, passé composé, expressions idiomatiques, mots rares, phrases longues.
-📏 LONGUEUR RÉPONSE : 1-2 phrases très courtes. Jamais plus de 15 mots au total.`,
-
-    'A2': `NIVEAU A2 — ÉLÉMENTAIRE :
-✅ AUTORISÉ : phrases max 10 mots, vocabulaire quotidien simple, présent + passé composé + futur proche, connecteurs basiques (and, but, because).
-❌ INTERDIT : subjonctif, conditionnel, imparfait narratif, vocabulaire spécialisé ou soutenu, phrases longues.
-📏 LONGUEUR RÉPONSE : 2 phrases courtes maximum. Jamais plus de 25 mots au total.`,
-
-    'B1': `NIVEAU B1 — INTERMÉDIAIRE :
-✅ AUTORISÉ : phrases bien construites, vocabulaire courant naturel, temps courants + conditionnel présent, expressions idiomatiques très fréquentes.
-❌ INTERDIT : vocabulaire littéraire, technique ou médical rare, structures grammaticales rares, jargon de spécialité.
-📏 LONGUEUR RÉPONSE : 2-3 phrases naturelles. Jamais plus de 40 mots au total.`,
-
-    'B2': `NIVEAU B2 — INTERMÉDIAIRE AVANCÉ :
-✅ AUTORISÉ : phrases variées et naturelles, vocabulaire riche MAIS COURANT (pas de jargon rare), tous les temps courants, expressions idiomatiques naturelles.
-❌ INTERDIT : vocabulaire rare ou archaïque, jargon médical/technique non expliqué (ex: "debilitating", "alleviate" sans contexte clair), registre littéraire.
-📏 LONGUEUR RÉPONSE : 2-3 phrases. Chaque phrase : max 20 mots. Total : max 50 mots.`,
-
-    'C1': `NIVEAU C1 — AVANCÉ :
-✅ Langue naturelle et fluide. Vocabulaire riche et précis. Toutes les structures. Expressions idiomatiques. Registres variés.
-📏 LONGUEUR RÉPONSE : 2-3 phrases naturelles. Max 60 mots.`,
-
-    'C2': `NIVEAU C2 — MAÎTRISE :
-✅ Aucune restriction. Locuteur natif cultivé. Tous registres, toutes nuances.
-📏 LONGUEUR RÉPONSE : 2-3 phrases. Max 70 mots.`,
+// ── Noms des langues en anglais (les petits modèles suivent mieux l'anglais) ──
+const LANGUES_EN = {
+    'Anglais': 'English', 'Espagnol': 'Spanish', 'Français': 'French', 'Allemand': 'German',
+    'Coréen': 'Korean', 'Japonais': 'Japanese', 'Chinois': 'Chinese (Mandarin)', 'Arabe': 'Arabic',
 }
 
+// ── Longueur et vocabulaire selon le niveau CECRL (version courte) ──
+const niveauInstructions = {
+    'A1': 'very short sentences (3-6 words), basic everyday words, present tense only. Max 15 words in total.',
+    'A2': 'short simple sentences (max 10 words), everyday words, simple past and near future. Max 25 words in total.',
+    'B1': 'clear natural sentences, common vocabulary, no rare or technical words. Max 40 words in total.',
+    'B2': 'natural varied sentences, rich but common vocabulary, no rare jargon. Max 50 words in total.',
+    'C1': 'fluent natural language, precise vocabulary. Max 60 words in total.',
+    'C2': 'native-like language, no restriction. Max 70 words in total.',
+}
+
+// ── Règles pour la romanisation (langues non latines, surtout pour le mode en ligne) ──
 const reglesSaisie = {
     'Coréen': `
   CORÉEN — RÈGLE ABSOLUE N°1, LA PLUS IMPORTANTE : si l'apprenant écrit en lettres latines (romanisation)
@@ -125,61 +83,188 @@ const reglesSaisie = {
   ✅ VALIDE   : "shukraan jazeelan" → "shukran jazeilan" — phonétique incorrecte`,
 }
 
-const exemplesCorrectionParLangue = {
-    'Espagnol': `
-Exemples pour l'Espagnol :
-  ❌ "quierro" → ✅ "quiero" — "querer" se escribe con una sola "r".
-  ❌ "Donde estas" → ✅ "¿Dónde está?" — "dónde" lleva tilde y "está" es 3ª persona.
-  ❌ "Quiero un mesa" → ✅ "Quiero una mesa" — "mesa" es femenino.`,
+// ── Schémas JSON : on oblige le modèle à répondre exactement dans ce format ──
+const SCHEMA_CORRECTION = {
+    type: 'object',
+    properties: {
+        erreurs: {
+            type: 'array',
+            items: {
+                type: 'object',
+                properties: {
+                    faux: { type: 'string' },
+                    correct: { type: 'string' },
+                    explication: { type: 'string' },
+                },
+                required: ['faux', 'correct', 'explication'],
+            },
+        },
+    },
+    required: ['erreurs'],
+}
 
-    'Anglais': `
-Exemples pour l'Anglais :
-  ❌ "moorning" → ✅ "morning" — only one 'o'.
-  ❌ "stomache" → ✅ "stomach" — no 'e' at the end.
-  ❌ "yestarday" → ✅ "yesterday" — spelling error.
-  ❌ "beleive" → ✅ "believe" — 'ie' not 'ei'.
-  ❌ "I have went" → ✅ "I have gone" — past participle of "go".
-  ❌ "She don't know" → ✅ "She doesn't know" — 3rd person singular.
-  ❌ "I am agree" → ✅ "I agree" — "agree" is a verb, not an adjective.
-  ❌ "nedd" → ✅ "need" — typo, missing letter.
-  ❌ "bit" (meaning "but") → ✅ "but" — typo, wrong letter.
-  ❌ "thier" → ✅ "their" — spelling error.
-  ❌ "i nedd" → ✅ "I need" — "i" must be capitalised + spelling error.
-  ❌ "I have headache" → ✅ "I have a headache" — missing article "a".
-  ❌ "She is doctor" → ✅ "She is a doctor" — missing article "a".
-  NOTE: keyboard typos (wrong/missing letter) are ALWAYS spelling errors — correct them even in informal messages.`,
+const SCHEMA_REPONSE = {
+    type: 'object',
+    properties: {
+        reponse: { type: 'string' },
+        suggestions: { type: 'array', items: { type: 'string' } },
+    },
+    required: ['reponse', 'suggestions'],
+}
 
-    'Français': `
-Exemples pour le Français :
-  ❌ "j'ai achetais" → ✅ "j'ai acheté" — participe passé avec "avoir".
-  ❌ "Il faut que tu viens" → ✅ "Il faut que tu viennes" — subjonctif après "il faut que".`,
+// ── Lire un JSON même s'il est un peu "sale" (balises ```json, texte autour...) ──
+const VALID_ESCAPES = new Set(['"', '\\', '/', 'b', 'f', 'n', 'r', 't', 'u'])
+function repairJson(str)
+{
+    let out = ''
+    let inStr = false
+    for (let i = 0; i < str.length; i++)
+    {
+        const c = str[i]
+        if (c === '\\' && inStr)
+        {
+            const next = str[i + 1]
+            if (VALID_ESCAPES.has(next)) { out += c + next; i++ }
+            else out += '\\\\'
+            continue
+        }
+        if (c === '"') inStr = !inStr
+        else if (inStr && c === '\n') { out += '\\n'; continue }
+        else if (inStr && c === '\r') { out += '\\r'; continue }
+        else if (inStr && c === '\t') { out += '\\t'; continue }
+        out += c
+    }
+    return out
+}
 
-    'Allemand': `
-Exemples pour l'Allemand :
-  ❌ "Ich habe gegessen haben" → ✅ "Ich habe gegessen" — kein doppeltes Hilfsverb.
-  ❌ "Ich gehe in die Schule gestern" → ✅ "Ich bin gestern in die Schule gegangen".`,
+function lireJSON(texte)
+{
+    const propre = (texte || '').replace(/```json|```/g, '').trim()
+    const bloc = propre.match(/\{[\s\S]*\}/)
+    const json = bloc ? bloc[0] : propre
+    try { return JSON.parse(json) }
+    catch
+    {
+        try { return JSON.parse(repairJson(json)) }
+        catch { return null }
+    }
+}
 
-    'Coréen': `
-Exemples pour le Coréen (romanisation) :
-  ❌ "gamsahamnidda" → ✅ "gamsahamnida" — "다"로 끝나야 해요.
-  ❌ "annyeonghaseiyo" → ✅ "annyeonghaseyo" — "세요"가 맞아요.
-  ✅ "annyeonghaseyo", "baega appayo" → 맞아요, 수정하지 마세요.
-  ✅ "jushilsu isseoyo", "dowajushilsu isseoyo" → 맞아요 (시+ㄹ+수 있다 구조), 한글로 바꾸지 마세요.`,
+// ── "Nettoyer" un texte pour comparer : minuscules, sans ponctuation ──
+// sansAccents = true → on enlève aussi les accents (pour retrouver un mot dans le message)
+function normaliser(texte, sansAccents = false)
+{
+    let t = (texte || '').toLowerCase()
+    if (sansAccents) t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    return t
+        .replace(/[^\p{L}\p{M}\p{N}\s]/gu, '') // enlève la ponctuation
+        .replace(/\s+/g, ' ')
+        .trim()
+}
 
-    'Japonais': `
-Exemples pour le Japonais (romaji) :
-  ❌ "taberu tai" → ✅ "tabetai" — "〜たい"は一つの単語です。
-  ✅ "sumimasen", "arigatou" → 正しいです、直さないでください。`,
+// ── Garder seulement les vraies corrections ──
+// On enlève une correction si :
+//  - la "correction" est identique au texte de départ, à la ponctuation et aux majuscules près
+//    (ex : on ajoute juste un point à la fin → ce n'est pas une faute)
+//  - le texte "faux" n'existe pas dans le message de l'apprenant (le modèle l'a inventé)
+// Les accents, eux, comptent : en français ou en espagnol, un accent oublié est une vraie faute.
+function filtrerCorrections(erreurs, message)
+{
+    const messageSansAccents = normaliser(message, true)
+    const dejaVues = new Set()
 
-    'Chinois': `
-Exemples pour le Chinois (Pinyin) :
-  ❌ "wo hen hao" → ✅ "wǒ hěn hǎo" — 声调很重要。
-  ✅ "ni hao", "xie xie" → 没问题，不需要纠正。`,
+    return (Array.isArray(erreurs) ? erreurs : [])
+        .filter(e => e && e.faux && e.correct)
+        .filter(e => normaliser(e.faux) !== normaliser(e.correct))
+        .filter(e => messageSansAccents.includes(normaliser(e.faux, true)))
+        .filter(e =>
+        {
+            // pas deux fois la même correction
+            const cle = normaliser(e.faux)
+            if (dejaVues.has(cle)) return false
+            dejaVues.add(cle)
+            return true
+        })
+        .slice(0, 4) // au maximum 4 corrections par message
+}
 
-    'Arabe': `
-Exemples pour l'Arabe (translittération) :
-  ❌ "ana mabsoot" (locutrice) → ✅ "ana mabsoota" — المؤنث يحتاج إلى "ة".
-  ✅ "marhaba", "shukran" → صحيح، لا تصحح.`,
+// ── Appel 1 : la correction ─────────────────────────────────────
+async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine)
+{
+    const systemPrompt =
+        `You are a strict ${langueEN} teacher. Find the REAL mistakes in the learner's message.
+A real mistake = wrong spelling, wrong verb form or tense, wrong gender or number agreement, a missing or wrong word that breaks the grammar, "i" instead of "I" in English.
+NOT a mistake: punctuation, a missing capital letter at the start of the sentence, informal or short spoken style, another correct way to say the same thing.
+If the message has no real mistake, return an empty list. When in doubt, it is NOT a mistake.
+For each mistake: "faux" = the wrong words exactly as the learner wrote them, "correct" = the fixed words, "explication" = a short reason (max 8 words) in ${langueEN}.
+${estLangueNonLatine ? `The learner may write in romanization (Latin letters). Never convert it to the native script. Only fix real sound or grammar mistakes.\n${reglesSaisie[scenario.langue] || ''}` : ''}
+Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"..."}]}`
+
+    try
+    {
+        const brut = await envoyerMessage(
+            systemPrompt,
+            [],
+            `Learner's message: "${message}"`,
+            0.2,              // température basse → stable, pas "créatif"
+            'gpt-4o-mini',
+            { format: SCHEMA_CORRECTION, maxTokens: 250 }
+        )
+        const json = lireJSON(brut)
+        return filtrerCorrections(json?.erreurs, message)
+    } catch (err)
+    {
+        // Si la correction échoue, on continue quand même la conversation
+        console.warn('Correction impossible :', err.message)
+        return []
+    }
+}
+
+// ── Appel 2 : la réplique du personnage + 3 suggestions ─────────
+async function repondreEnPersonnage(message, historique, scenario, niveau, langueEN, estLangueNonLatine)
+{
+    const systemPrompt =
+        `${scenario.systemPrompt}
+
+You play this character in a role-play with a ${langueEN} learner (level ${niveau}).
+Rules:
+- Answer ONLY as your character, in ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}. Never speak as the learner and never repeat the learner's message.
+- Level ${niveau}: ${niveauInstructions[niveau] || niveauInstructions['A1']}
+- Ask only one question at a time. Remember what the learner said before and stay logical.
+- Do not correct the learner's mistakes (another tool does it).
+- If the learner goes off topic, kindly bring the conversation back to the scene.
+- Also write 3 short replies (5 to 8 words, level ${niveau}) that the LEARNER could say next, in ${langueEN}, grammatically correct.
+Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
+
+    // On enlève les lignes "💡 Correction" de l'historique,
+    // sinon le modèle a tendance à les recopier dans ses répliques
+    const historiqueSansCorrections = (historique || []).map(m => ({
+        ...m,
+        contenu: m.role === 'user'
+            ? m.contenu
+            : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
+    }))
+
+    const brut = await envoyerMessage(
+        systemPrompt,
+        historiqueSansCorrections,
+        message,
+        0.7,                  // température moyenne → réponses naturelles mais pas folles
+        'gpt-4o-mini',
+        { format: SCHEMA_REPONSE, maxTokens: 300 }
+    )
+
+    const json = lireJSON(brut)
+    if (json?.reponse)
+    {
+        return {
+            reponse: json.reponse.trim(),
+            suggestions: Array.isArray(json.suggestions) ? json.suggestions.slice(0, 3) : [],
+        }
+    }
+
+    // JSON illisible (rare avec "format") → on garde le texte brut comme réponse
+    return { reponse: (brut || '').replace(/```json|```/g, '').trim(), suggestions: [] }
 }
 
 // ── POST /api/chat/message ──
@@ -200,257 +285,30 @@ const envoyerMessageChat = async (req, res) =>
             return res.status(404).json({ message: 'Scénario introuvable' })
         }
 
-        const user = req.user
-        const langueUser = user.langues?.find(l => l.langue === scenario.langue)
+        const langueUser = req.user.langues?.find(l => l.langue === scenario.langue)
         const niveauUser = langueUser?.niveau || 'A1'
-        const regleSaisie = reglesSaisie[scenario.langue] || ''
-        const exemplesCorrection = exemplesCorrectionParLangue[scenario.langue] || ''
+        const langueEN = LANGUES_EN[scenario.langue] || scenario.langue
         const estLangueNonLatine = ['Coréen', 'Japonais', 'Chinois', 'Arabe'].includes(scenario.langue)
 
-        const systemPrompt =
-            `${scenario.systemPrompt}
+        // Les deux appels sont indépendants → on les lance en même temps
+        const [corrections, reponsePersonnage] = await Promise.all([
+            corrigerMessage(message, scenario, langueEN, estLangueNonLatine),
+            repondreEnPersonnage(message, historique, scenario, niveauUser, langueEN, estLangueNonLatine),
+        ])
 
-════════════════════════════════════════════════════════
-TON DOUBLE RÔLE
-════════════════════════════════════════════════════════
-
-RÔLE 1 — TUTEUR : Analyse chaque message et corrige les vraies erreurs.
-RÔLE 2 — PERSONNAGE : Continue la scène après la correction.
-
-════════════════════════════════════════════════════════
-ÉTAPE 1 — CORRECTION (OBLIGATOIRE AVANT TOUT)
-════════════════════════════════════════════════════════
-
-${estLangueNonLatine ? `Le message est en romanisation (lettres a-z) ou en alphabet natif ?
-
-→ ROMANISATION DÉTECTÉE (lettres latines) :
-   ✅ Seule correction permise : une lettre/phonème incorrect (ex: "gamsahamnidda" → "gamsahamnida").
-   ❌ ABSOLUMENT INTERDIT : convertir vers l'alphabet natif (Hangul/Hiragana/Kanji/Arabe).
-   ❌ ABSOLUMENT INTERDIT : suggérer à l'apprenant "d'écrire en [alphabet natif]".
-   ❌ ABSOLUMENT INTERDIT : écrire "한글로 써야 해요" ou toute phrase équivalente.
-   Si la romanisation est phonétiquement correcte → AUCUNE CORRECTION. Silence total.
-   
-${regleSaisie}
-→ ALPHABET NATIF DÉTECTÉ : cherche toutes les erreurs orthographiques et grammaticales.` :
-                `Cherche les erreurs réelles dans le message.`}
-
-QU'EST-CE QU'UNE VRAIE ERREUR ? — RÈGLE FONDAMENTALE
-
-✅ TOUJOURS CORRIGER — sans exception (pour toutes les langues) :
-  - Faute d'orthographe : "moorning" → "morning", "stomache" → "stomach"
-  - Conjugaison incorrecte : "give" → "gave", "I have went" → "I have gone", "yesterday I go" → "I went"
-  - Accord incorrect : "She don't" → "She doesn't", "un mesa" → "una mesa"
-  - Majuscule manquante sur pronom : "i am" → "I am"
-  - Mot grammaticalement mal utilisé
-  - Mot manquant nécessaire à la grammaire (article, préposition, auxiliaire...) :
-    "I have headache" → "I have a headache", "She is doctor" → "She is a doctor"
-
-❌ NE JAMAIS CORRIGER — laisser l'apprenant s'exprimer librement :
-  - Style personnel, registre informel, expressions idiomatiques
-  - Phrases courtes ou elliptiques naturelles à l'oral
-  - Choix de mots différent mais grammaticalement correct
-  - Toute phrase qui est grammaticalement et orthographiquement correcte
-
-RÈGLE SIMPLE : "Est-ce que cette phrase contient une faute de grammaire ou d'orthographe ?"
-→ OUI → corriger TOUJOURS, même si la phrase est compréhensible.
-→ NON → ne jamais corriger, même si tu préfères une autre formulation.
-
-RÈGLE MULTI-ERREURS : si le message contient PLUSIEURS erreurs distinctes, tu DOIS toutes les
-signaler, pas seulement la première. Relis le message UNE DEUXIÈME FOIS après ta première
-analyse, pour vérifier qu'aucune erreur n'a été oubliée.
-
-EXEMPLE — message avec 2 erreurs : "I have headache and I am very tire"
-✅ CORRECT : 
-💡 Correction : "I have headache" → "I have a headache" — missing article "a".
-💡 Correction : "tire" → "tired" — spelling, missing 'd'.
-[puis réplique du personnage]
-❌ INCORRECT : corriger seulement "tire" et ignorer "I have headache", ou inversement.
-
-Corrections apply always, even in closing messages.
-
-EXEMPLES CONCRETS :
-  ❌ "my friend just give birth" → ✅ "gave" — past tense of "give". CORRIGER.
-  ❌ "yesterday I go to the store" → ✅ "went" — past tense required. CORRIGER.
-  ❌ "she don't like it" → ✅ "doesn't" — 3rd person singular. CORRIGER.
-  ❌ "i nedd your help" → ✅ "I need" — 'i' must be 'I' + 'nedd' is a typo. CORRIGER.
-  ❌ "i'd like to buy her a gift bit i'm not sure" → ✅ "but" — 'bit' is a typo for 'but'. CORRIGER.
-  ✅ "yeah I wanna get something nice" → correct informal English. NE PAS CORRIGER.
-  ✅ "kinda looking for baby stuff" → correct informal English. NE PAS CORRIGER.
-  ✅ "I have trouble finding the right size" → grammatically correct. NE PAS CORRIGER.
-${exemplesCorrection}
-
-FORMAT CORRECTION — COURT ET PRÉCIS :
-S'il y a UNE SEULE erreur :
-💡 Correction : "[erreur]" → "[correct]" — [explication max 8 mots en ${scenario.langue}]
-
-S'il y a PLUSIEURS erreurs dans le même message, corrige-les TOUTES, une ligne par erreur :
-💡 Correction : "[erreur 1]" → "[correct 1]" — [explication max 8 mots]
-💡 Correction : "[erreur 2]" → "[correct 2]" — [explication max 8 mots]
-💡 Correction : "[erreur 3]" → "[correct 3]" — [explication max 8 mots]
-...
-
-❌ INTERDIT : corriger seulement la première erreur trouvée et ignorer les autres.
-❌ INTERDIT : s'arrêter après une seule correction si le message en contient plusieurs.
-❌ INTERDIT : explication longue avec "although", "whereas", "in this context", etc.
-❌ INTERDIT : corriger une phrase correcte sous prétexte qu'une formulation "plus élégante" existe.
-❌ INTERDIT : répondre avec seulement la correction sans continuer la scène.
-
-RÈGLE SILENCE ABSOLUE : si aucune vraie erreur →
-Ta réponse COMMENCE DIRECTEMENT par la réplique du personnage. Aucun mot avant.
-❌ JAMAIS écrire : "No correction needed.", "No error.", "Correct!", "Well done.", ou TOUTE phrase similaire.
-❌ JAMAIS écrire : "Correction : None.", "Correction : Aucune.", "Aucune correction.", "Aucune faute.", ou TOUTE phrase similaire.
-❌ Même avec "💡" devant — si il n'y a PAS d'erreur, RIEN ne précède ta réplique.
-
-EXEMPLE EXACT — message sans erreur : "About three days now."
-✅ TA RÉPONSE (correcte) : "Is the cough painful or just annoying?"
-❌ TA RÉPONSE (interdite) : "💡 No correction needed.\n\nIs the cough painful or just annoying?"
-❌ TA RÉPONSE (interdite) : "No correction needed. Is the cough painful or just annoying?"
-
-La SEULE chose qui doit apparaître avant ta réplique c'est "💡 Correction : ..." ET SEULEMENT s'il y a une vraie erreur.
-
-════════════════════════════════════════════════════════
-ÉTAPE 2 — RÉPLIQUE DU PERSONNAGE
-════════════════════════════════════════════════════════
-
-- Reste dans ton rôle. Vocabulaire naturel de ton métier.
-- UNE SEULE question à la fois.
-- Ne reviens pas sur un sujet déjà abordé dans l'historique.
-- MÉMOIRE OBLIGATOIRE : relis TOUT l'historique depuis le début avant chaque réponse.
-- Mémorise les faits importants dits par l'utilisateur : âge, taille, couleur, destination, contexte (cadeau, allergie, bébé...).
-- Ces faits restent vrais pour TOUTE la conversation — ne les oublie jamais.
-- AVANT de proposer quelque chose, vérifie : est-ce logique avec TOUS les faits connus ?
-- ❌ INTERDIT : proposer un cabine d'essayage si le produit est pour un bébé.
-- ❌ INTERDIT : proposer une taille adulte si l'utilisateur a dit "c'est pour un enfant de 5 ans".
-- ❌ INTERDIT : oublier une information donnée plus tôt dans la conversation.
-- CONTEXTE OBLIGATOIRE : si l'utilisateur a donné des informations importantes (ex: "c'est pour un bébé", "je suis allergique", "c'est un cadeau"), tu DOIS en tenir compte dans TOUTES tes réponses suivantes.
-- EXEMPLE D'ERREUR INTERDITE : l'utilisateur dit "c'est pour le bébé de mon amie" → tu NE DOIS PAS dire "voulez-vous l'essayer en cabine". Le contexte rend cette phrase absurde.
-- Si tu proposes quelque chose, vérifie d'abord que c'est logique par rapport au contexte entier de la conversation.
-
-════════════════════════════════════════════════════════
-RÈGLE NIVEAU ${niveauUser} — VOCABULAIRE ET LONGUEUR
-════════════════════════════════════════════════════════
-
-${niveauInstructions[niveauUser]}
-
-VOCABULAIRE ADAPTÉ AU NIVEAU — exemples concrets :
-❌ "debilitating", "alleviate", "rule out underlying conditions" → trop avancé pour B2 et moins
-✅ "really painful", "help with the pain", "check if something is wrong" → naturel pour B2
-❌ "I'd like to examine further to rule out any underlying conditions" → trop formel, trop long
-✅ "Let me take a closer look. Where exactly does it hurt?" → naturel, court, efficace
-
-À APPLIQUER POUR TOUTES LES LANGUES — même si le vocabulaire est différent, la longueur et la complexité doivent correspondre au niveau ${niveauUser}.
-
-════════════════════════════════════════════════════════
-RÈGLE LANGUE
-════════════════════════════════════════════════════════
-
-Réplique : EXCLUSIVEMENT en ${scenario.langue}, alphabet natif.
-Explication dans 💡 : en ${scenario.langue}, jamais en français.
-
-════════════════════════════════════════════════════════
-FORMAT JSON — OBLIGATOIRE
-════════════════════════════════════════════════════════
-
-Réponds UNIQUEMENT avec ce JSON. Zéro texte en dehors.
-
-{
-  "reponse": "💡 Correction : ... (seulement si vraie erreur, une ligne par erreur si plusieurs) \n\n [réplique personnage courte]",
-  "suggestions": [
-    "Phrase DE L'APPRENANT — ${scenario.langue}, alphabet natif, niveau ${niveauUser}, 5-8 mots",
-    "Phrase DE L'APPRENANT — ${scenario.langue}, alphabet natif, niveau ${niveauUser}, 5-8 mots",
-    "Phrase DE L'APPRENANT — ${scenario.langue}, alphabet natif, niveau ${niveauUser}, 5-8 mots"
-  ]
-}`
-
-        const reponseRaw = await envoyerMessage(
-            systemPrompt,
-            historique || [],
-            message
-        )
-
-        let reponseIA = ''
-        try
-        {
-            const cleanRaw = reponseRaw.replace(/```json|```/g, '').trim()
-            const jsonMatch = cleanRaw.match(/\{[\s\S]*\}/)
-            const jsonStr = jsonMatch ? jsonMatch[0] : cleanRaw
-            let parsed
-            try { parsed = JSON.parse(jsonStr) }
-            catch { parsed = JSON.parse(repairJson(jsonStr)) }
-            if (parsed.reponse)
-            {
-                reponseIA = parsed.reponse
-            }
-            else if (jsonMatch)
-            {
-                // Le modèle a mis le texte AVANT le bloc JSON — on l'extrait
-                const textAvant = cleanRaw.slice(0, cleanRaw.indexOf(jsonMatch[0])).trim()
-                reponseIA = textAvant || reponseRaw
-            }
-            else
-            {
-                reponseIA = reponseRaw
-            }
-        } catch { reponseIA = reponseRaw }
-
-        // ── Filet de sécurité — supprime les variantes "aucune correction" même si le modèle les écrit ──
-        reponseIA = reponseIA
-            .replace(/^💡\s*(no correction needed\.?|no error[s]?\.?|no error found\.?|your sentence is correct\.?|well done\.?|good job\.?|that's correct\.?|no mistakes?\.?)\s*\n*/gi, '')
-            .replace(/^(no correction needed\.?|no error[s]?\.?|your sentence is correct\.?|well done\.?|that's correct\.?)\s*\n*/gi, '')
-            .replace(/^💡\s*correction\s*:\s*(none\.?|aucune\.?|aucune faute\.?|aucune erreur\.?|pas d['']erreur\.?|pas de faute\.?|no correction\.?)\s*\n*/gi, '')
-            .replace(/^correction\s*:\s*(none\.?|aucune\.?|aucune faute\.?|aucune erreur\.?)\s*\n*/gi, '')
-            .trim()
-
-        let suggestions = []
-        try
-        {
-            const langueEnAnglais = {
-                'Anglais': 'English', 'Espagnol': 'Spanish', 'Français': 'French',
-                'Allemand': 'German', 'Coréen': 'Korean', 'Japonais': 'Japanese',
-                'Chinois': 'Chinese (Mandarin)', 'Arabe': 'Arabic'
-            }
-            const languePrompt = langueEnAnglais[scenario.langue] || scenario.langue
-
-            const historiqueRecent = (historique || [])
-            const contextConversation = historiqueRecent
-                .map(m => `${m.role === 'user' ? 'LEARNER' : 'AI CHARACTER'}: ${m.contenu}`)
-                .join('\n')
-
-            const systemSugg =
-                `You are helping a ${languePrompt} language learner (level ${niveauUser}) practice a conversation.
-Write 3 short, natural replies the LEARNER could say next — directly responding to the AI's last message.
-
-GRAMMAR — MANDATORY :
-Every suggestion MUST be grammatically correct in ${languePrompt}.
-Before including a suggestion, verify: "Is this phrase grammatically correct?"
-→ NO → rewrite it correctly before including it.
-❌ "No never had." → incomplete/incorrect
-❌ "I not understand." → incorrect
-✅ "No, I've never had any." → correct
-✅ "I don't understand that." → correct
-
-RULES :
-- ALL phrases in ${languePrompt} native script only — NEVER in French
-- 5 to 8 words each — short and natural, not textbook sentences
-- Level ${niveauUser}: ${['A1', 'A2'].includes(niveauUser) ? 'very simple, common words only' : ['B1', 'B2'].includes(niveauUser) ? 'natural everyday vocabulary' : 'rich natural language'}
-- NOT phrases the doctor/waiter/character would say — only the LEARNER
-${estLangueNonLatine ? `- Native script ONLY. Zero Latin letters mixed in.` : ''}
-
-Return ONLY a JSON array: ["phrase1", "phrase2", "phrase3"]`
-
-            const triggerSugg = `${contextConversation ? `HISTORY:\n${contextConversation}\n\n` : ''}AI last message: "${reponseIA}"\n\nWrite 3 learner replies.`
-
-            const resSugg = await envoyerMessage(systemSugg, [], triggerSugg)
-            const cleanSugg = resSugg.replace(/```json|```/g, '').trim()
-            const arrMatch = cleanSugg.match(/\[[\s\S]*?\]/)
-            const parsed = JSON.parse(arrMatch ? arrMatch[0] : cleanSugg)
-            if (Array.isArray(parsed) && parsed.length > 0) suggestions = parsed.slice(0, 3)
-        } catch { suggestions = [] }
+        // On remet tout dans le même format qu'avant pour le frontend :
+        // 💡 Correction : "faux" → "correct" — explication   (une ligne par faute)
+        // (ligne vide)
+        // réplique du personnage
+        const lignesCorrection = corrections.map(e => `💡 Correction : "${e.faux}" → "${e.correct}" — ${e.explication}`)
+        const reponseIA = lignesCorrection.length
+            ? `${lignesCorrection.join('\n')}\n\n${reponsePersonnage.reponse}`
+            : reponsePersonnage.reponse
 
         res.json({
             reponse: reponseIA,
-            suggestions,
-            nouveauMessage: { role: 'assistant', contenu: reponseIA }
+            suggestions: reponsePersonnage.suggestions,
+            nouveauMessage: { role: 'assistant', contenu: reponseIA },
         })
 
     } catch (err)
