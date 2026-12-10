@@ -39,7 +39,7 @@ function repairJson(str)
 }
 const router = express.Router()
 const { protect } = require('../middleware/authMiddleware')
-const { envoyerMessage } = require('../services/openaiService')
+const { envoyerMessage } = require('../services/aiService')
 
 router.post('/', protect, async (req, res) =>
 {

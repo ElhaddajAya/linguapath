@@ -3,7 +3,7 @@
 
 const LearningEntry = require('../models/LearningEntry')
 const Scenario = require('../models/Scenario')
-const { envoyerMessage } = require('../services/openaiService')
+const { envoyerMessage } = require('../services/aiService')
 
 // ── POST /api/learning-log/extraire ──
 // Analyse une conversation et extrait les phrases importantes

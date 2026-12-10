@@ -1,0 +1,274 @@
+// services/aiService.js
+// Service IA unique de LinguaTalk : remplace openaiService.js
+// Même fonction envoyerMessage() qu'avant → dans les controllers, on change seulement la ligne d'import.
+//
+// 3 modes possibles :
+//   - "local" : modèle local avec Ollama (Gemma 4), fonctionne sans internet
+//   - "cloud" : OpenAI (GPT-4o mini), comme dans la V1
+//   - "auto"  : avant chaque appel, on regarde s'il y a internet → cloud si oui, local sinon
+//
+// Variables dans .env :
+//   AI_PROVIDER=auto                      (auto | local | cloud)
+//   OLLAMA_URL=http://localhost:11434
+//   OLLAMA_MODEL=gemma4:e2b
+//   OPENAI_API_KEY=sk-...                 (seulement pour le mode cloud)
+
+// ── Réglages ─────────────────────────────────────────────────────
+const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434'
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'gemma4:e2b'
+
+// Le mode actuel. On le garde dans une variable pour pouvoir le changer
+// depuis la page admin, sans redémarrer le serveur.
+let modeIA = process.env.AI_PROVIDER || 'auto'
+
+// Pour ne pas tester internet à chaque message, on garde le résultat 30 secondes
+let dernierTestInternet = { date: 0, ok: false }
+
+// Le client OpenAI est créé seulement si on en a besoin
+// (sinon, sans clé API, il plante au démarrage du serveur hors ligne)
+let clientOpenAI = null
+
+// ── Changer / lire le mode (utilisé par la page admin) ───────────
+const changerModeIA = (nouveauMode) =>
+{
+    if (!['auto', 'local', 'cloud'].includes(nouveauMode))
+    {
+        throw new Error('Mode IA invalide : auto, local ou cloud')
+    }
+    modeIA = nouveauMode
+}
+
+const lireModeIA = () => modeIA
+
+// ── Est-ce qu'on a internet ? ────────────────────────────────────
+// On essaie de joindre OpenAI en 2 secondes max.
+const internetDisponible = async () =>
+{
+    // Résultat encore récent → on le réutilise
+    if (Date.now() - dernierTestInternet.date < 30000)
+    {
+        return dernierTestInternet.ok
+    }
+
+    let ok = false
+    try
+    {
+        await fetch('https://api.openai.com/v1/models', {
+            method: 'HEAD',
+            signal: AbortSignal.timeout(2000),
+        })
+        ok = true // on a eu une réponse (même une erreur 401) → internet marche
+    } catch
+    {
+        ok = false
+    }
+
+    dernierTestInternet = { date: Date.now(), ok }
+    return ok
+}
+
+// Décide quel fournisseur utiliser pour cet appel
+const choisirFournisseur = async () =>
+{
+    if (modeIA === 'local') return 'local'
+    if (modeIA === 'cloud') return 'cloud'
+    // Mode auto
+    const avecInternet = await internetDisponible()
+    return avecInternet && process.env.OPENAI_API_KEY ? 'cloud' : 'local'
+}
+
+// ── Construire la liste des messages (même format qu'avant) ──────
+const construireMessages = (systemPrompt, historique, messageUser) => [
+    { role: 'system', content: systemPrompt },
+    ...historique.map(m => ({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: m.contenu,
+    })),
+    { role: 'user', content: messageUser },
+]
+
+// ── Appel au modèle LOCAL (Ollama) ───────────────────────────────
+const appelerOllama = async (messages, temperature, options = {}) =>
+{
+    const reponse = await fetch(`${OLLAMA_URL}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            model: OLLAMA_MODEL,
+            messages,
+            stream: false,
+            think: false,          // pas de "réflexion" à voix haute → plus rapide
+            keep_alive: -1,        // le modèle reste en mémoire (pas de rechargement de 50 s)
+            format: options.format, // optionnel : un schéma JSON pour forcer un JSON valide
+            options: {
+                temperature,
+                num_predict: options.maxTokens || 400, // longueur max de la réponse
+                num_ctx: 4096,                         // taille de la "mémoire" du modèle
+            },
+        }),
+    })
+
+    if (!reponse.ok)
+    {
+        throw new Error(`Ollama a répondu ${reponse.status} : ${await reponse.text()}`)
+    }
+
+    const donnees = await reponse.json()
+    return donnees.message.content
+}
+
+// ── Appel au modèle EN LIGNE (OpenAI), comme dans la V1 ──────────
+const appelerOpenAI = async (messages, temperature, model, options = {}) =>
+{
+    if (!clientOpenAI)
+    {
+        const OpenAI = require('openai')
+        clientOpenAI = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+    }
+
+    let tentative = 0
+    while (tentative < 3)
+    {
+        try
+        {
+            const completion = await clientOpenAI.chat.completions.create({
+                model,
+                messages,
+                temperature,
+                max_tokens: options.maxTokens || 1000,
+                // Si on demande un JSON, OpenAI peut aussi le forcer
+                ...(options.format ? { response_format: { type: 'json_object' } } : {}),
+            })
+            return completion.choices[0].message.content
+        } catch (err)
+        {
+            tentative++
+            const onReessaie = (err.status === 429 || err.status === 503) && tentative < 3
+            if (onReessaie)
+            {
+                await new Promise(r => setTimeout(r, 1000)) // on attend 1 s
+                continue
+            }
+            throw new Error(`OpenAI error: ${err.message}`)
+        }
+    }
+}
+
+// ── Fonction principale (même signature que dans la V1) ──────────
+// options (facultatif) : { format: <schéma JSON>, maxTokens: <nombre> }
+const envoyerMessage = async (
+    systemPrompt,
+    historique = [],
+    messageUser,
+    temperature = 1,
+    model = 'gpt-4o-mini',
+    options = {}
+) =>
+{
+    const messages = construireMessages(systemPrompt, historique, messageUser)
+    const fournisseur = await choisirFournisseur()
+
+    if (fournisseur === 'local')
+    {
+        return appelerOllama(messages, temperature, options)
+    }
+
+    // Mode cloud : si internet coupe en plein appel et qu'on est en "auto",
+    // on bascule sur le modèle local au lieu d'afficher une erreur
+    try
+    {
+        return await appelerOpenAI(messages, temperature, model, options)
+    } catch (err)
+    {
+        if (modeIA === 'auto')
+        {
+            console.warn('OpenAI indisponible, bascule sur le modèle local :', err.message)
+            dernierTestInternet = { date: Date.now(), ok: false }
+            return appelerOllama(messages, temperature, options)
+        }
+        throw err
+    }
+}
+
+// ── Version "mot par mot" (streaming), pour l'affichage progressif ──
+// Seulement en local pour l'instant. onMorceau(texte) est appelé à chaque nouveau bout de texte.
+// La fonction renvoie le texte complet à la fin.
+const envoyerMessageStream = async (systemPrompt, historique = [], messageUser, onMorceau, temperature = 1, options = {}) =>
+{
+    const messages = construireMessages(systemPrompt, historique, messageUser)
+
+    const reponse = await fetch(`${OLLAMA_URL}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            model: OLLAMA_MODEL,
+            messages,
+            stream: true,
+            think: false,
+            keep_alive: -1,
+            options: { temperature, num_predict: options.maxTokens || 400, num_ctx: 4096 },
+        }),
+    })
+
+    if (!reponse.ok)
+    {
+        throw new Error(`Ollama a répondu ${reponse.status}`)
+    }
+
+    // Ollama envoie une ligne JSON par morceau de texte
+    const lecteur = reponse.body.getReader()
+    const decodeur = new TextDecoder()
+    let reste = ''
+    let texteComplet = ''
+
+    while (true)
+    {
+        const { done, value } = await lecteur.read()
+        if (done) break
+
+        reste += decodeur.decode(value, { stream: true })
+        const lignes = reste.split('\n')
+        reste = lignes.pop() // la dernière ligne peut être incomplète, on la garde pour après
+
+        for (const ligne of lignes)
+        {
+            if (!ligne.trim()) continue
+            const morceau = JSON.parse(ligne).message?.content || ''
+            if (morceau)
+            {
+                texteComplet += morceau
+                onMorceau(morceau)
+            }
+        }
+    }
+
+    return texteComplet
+}
+
+// ── Charger le modèle au démarrage du serveur ────────────────────
+// Le premier appel prend du temps (chargement du modèle en mémoire).
+// On le fait une fois au démarrage, comme ça le premier apprenant n'attend pas.
+const prechargerModele = async () =>
+{
+    if (modeIA === 'cloud') return
+    try
+    {
+        await fetch(`${OLLAMA_URL}/api/generate`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ model: OLLAMA_MODEL, keep_alive: -1 }), // sans prompt = juste charger
+        })
+        console.log(`Modèle local ${OLLAMA_MODEL} chargé en mémoire ✅`)
+    } catch (err)
+    {
+        console.warn('Impossible de charger le modèle local :', err.message)
+    }
+}
+
+module.exports = {
+    envoyerMessage,
+    envoyerMessageStream,
+    prechargerModele,
+    changerModeIA,
+    lireModeIA,
+}

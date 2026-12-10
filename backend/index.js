@@ -8,6 +8,7 @@ require('dotenv').config()
 const app = require('./app') // l'app Express (routes, middlewares)
 const connectDB = require('./config/db') // connexion MongoDB Atlas
 const userRoutes = require('./routes/userRoutes')
+const { prechargerModele, lireModeIA } = require('./services/aiService') // service IA (local / cloud / auto)
 app.use('/api/users', userRoutes)
 
 // Connexion à la base
@@ -19,4 +20,9 @@ const PORT = process.env.PORT || 5000
 app.listen(PORT, '0.0.0.0', () =>
 {
   console.log(`Server running on port ${PORT} ✅`)
+  console.log(`Mode IA : ${lireModeIA()}`)
+
+  // On charge le modèle local en mémoire dès le démarrage,
+  // comme ça le premier apprenant n'attend pas ~50 s
+  prechargerModele()
 })

@@ -34,7 +34,7 @@ function repairJson(str)
     return out
 }
 
-const { envoyerMessage } = require('../services/openaiService')
+const { envoyerMessage } = require('../services/aiService')
 
 // ──────────────────────────────────────────────────────────────
 // Instructions de niveau CECRL — vocabulaire ET longueur de réponse
