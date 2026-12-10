@@ -222,7 +222,12 @@ async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine)
         `You are a strict ${langueEN} teacher. Find the REAL mistakes in the learner's message.
 A real mistake = wrong spelling, wrong verb form or tense, wrong gender or number agreement, a missing or wrong word that breaks the grammar, "i" instead of "I" in English.
 NOT a mistake: punctuation, a missing capital letter at the start of the sentence, informal or short spoken style, another correct way to say the same thing.
+Never replace a correct word by another correct word just to sound better (for example "una" → "la", "it's" → "it is").
 If the message has no real mistake, return an empty list. When in doubt, it is NOT a mistake.
+Examples:
+"I want a coffee, please." → {"erreurs":[]}
+"Quiero una paella." → {"erreurs":[]}
+"She go to school." → {"erreurs":[{"faux":"She go","correct":"She goes","explication":"third person singular"}]}
 For each mistake: "faux" = the wrong words exactly as the learner wrote them, "correct" = the fixed words, "explication" = a short reason (max 8 words) in ${langueEN}.
 ${estLangueNonLatine ? `The learner may write in romanization (Latin letters). Never convert it to the native script. Only fix real sound or grammar mistakes.\n${reglesSaisie[scenario.langue] || ''}` : ''}
 Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"..."}]}`
