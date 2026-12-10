@@ -150,37 +150,64 @@ function lireJSON(texte)
     }
 }
 
-// ── "Nettoyer" un texte pour comparer : minuscules, sans ponctuation ──
-// sansAccents = true → on enlève aussi les accents (pour retrouver un mot dans le message)
-function normaliser(texte, sansAccents = false)
+// ── Enlever la ponctuation d'un texte (marche pour toutes les langues, y compris 。！？، etc.) ──
+function sansPonctuation(texte)
 {
-    let t = (texte || '').toLowerCase()
-    if (sansAccents) t = t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    return t
-        .replace(/[^\p{L}\p{M}\p{N}\s]/gu, '') // enlève la ponctuation
+    return (texte || '')
+        .replace(/[^\p{L}\p{M}\p{N}\s]/gu, '') // garde les lettres, les accents/signes et les chiffres
         .replace(/\s+/g, ' ')
         .trim()
 }
 
+// ── Version "pour chercher" : en plus, minuscules et sans accents ──
+function pourChercher(texte)
+{
+    return sansPonctuation(texte).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+}
+
+// ── Est-ce que la "correction" ne change que la forme (ponctuation ou majuscule du début) ? ──
+// Exemples qui ne sont PAS de vraies fautes :
+//   "Me gusta la comida" → "Me gusta la comida."   (juste un point)
+//   "good morning"       → "Good morning"          (majuscule en début de phrase)
+// Exemples qui restent de vraies fautes :
+//   "i am tired"  → "I am tired"   (en anglais, "I" prend toujours une majuscule)
+//   "einen hund"  → "einen Hund"   (en allemand, les noms prennent une majuscule)
+//   "a Paris"     → "à Paris"      (un accent oublié est une vraie faute)
+function changeSeulementLaForme(faux, correct, message)
+{
+    const a = sansPonctuation(faux)
+    const b = sansPonctuation(correct)
+    if (a === b) return true // seule la ponctuation change
+
+    // Majuscule du tout premier mot du message : on l'ignore...
+    const auDebutDuMessage = sansPonctuation(message).startsWith(a)
+    const memeSaufPremiereLettre = a.slice(1) === b.slice(1) && a[0]?.toLowerCase() === b[0]?.toLowerCase()
+    if (auDebutDuMessage && memeSaufPremiereLettre)
+    {
+        // ...sauf le "i" anglais qui doit devenir "I"
+        const iAnglais = /^i\b/.test(a) && /^I\b/.test(b)
+        return !iAnglais
+    }
+    return false
+}
+
 // ── Garder seulement les vraies corrections ──
 // On enlève une correction si :
-//  - la "correction" est identique au texte de départ, à la ponctuation et aux majuscules près
-//    (ex : on ajoute juste un point à la fin → ce n'est pas une faute)
+//  - elle change seulement la forme (voir juste au-dessus)
 //  - le texte "faux" n'existe pas dans le message de l'apprenant (le modèle l'a inventé)
-// Les accents, eux, comptent : en français ou en espagnol, un accent oublié est une vraie faute.
+//  - c'est la même correction deux fois
 function filtrerCorrections(erreurs, message)
 {
-    const messageSansAccents = normaliser(message, true)
+    const messageCherche = pourChercher(message)
     const dejaVues = new Set()
 
     return (Array.isArray(erreurs) ? erreurs : [])
         .filter(e => e && e.faux && e.correct)
-        .filter(e => normaliser(e.faux) !== normaliser(e.correct))
-        .filter(e => messageSansAccents.includes(normaliser(e.faux, true)))
+        .filter(e => !changeSeulementLaForme(e.faux, e.correct, message))
+        .filter(e => messageCherche.includes(pourChercher(e.faux)))
         .filter(e =>
         {
-            // pas deux fois la même correction
-            const cle = normaliser(e.faux)
+            const cle = pourChercher(e.faux)
             if (dejaVues.has(cle)) return false
             dejaVues.add(cle)
             return true
@@ -318,4 +345,4 @@ const envoyerMessageChat = async (req, res) =>
     }
 }
 
-module.exports = { envoyerMessageChat }
+module.exports = { envoyerMessageChat, filtrerCorrections }
