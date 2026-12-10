@@ -168,6 +168,7 @@ function pourChercher(texte)
 // ── Est-ce que la "correction" ne change que la forme (ponctuation ou majuscule du début) ? ──
 // Exemples qui ne sont PAS de vraies fautes :
 //   "Me gusta la comida" → "Me gusta la comida."   (juste un point)
+//   "Quiero una paella"  → "Quiero una paella, por favor." (déjà écrit ainsi dans le message)
 //   "good morning"       → "Good morning"          (majuscule en début de phrase)
 // Exemples qui restent de vraies fautes :
 //   "i am tired"  → "I am tired"   (en anglais, "I" prend toujours une majuscule)
@@ -178,6 +179,10 @@ function changeSeulementLaForme(faux, correct, message)
     const a = sansPonctuation(faux)
     const b = sansPonctuation(correct)
     if (a === b) return true // seule la ponctuation change
+
+    // La "bonne" version est déjà écrite telle quelle dans le message de l'apprenant
+    // ex : "Quiero una paella" → "Quiero una paella, por favor." alors qu'il avait écrit "..., por favor."
+    if (sansPonctuation(message).includes(b)) return true
 
     // Majuscule du tout premier mot du message : on l'ignore...
     const auDebutDuMessage = sansPonctuation(message).startsWith(a)
@@ -220,7 +225,7 @@ async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine)
 {
     const systemPrompt =
         `You are a strict ${langueEN} teacher. Find the REAL mistakes in the learner's message.
-A real mistake = wrong spelling, wrong verb form or tense, wrong gender or number agreement, a missing or wrong word that breaks the grammar, "i" instead of "I" in English.
+A real mistake = wrong spelling, wrong verb form or tense, wrong gender or number agreement, a missing or wrong word that breaks the grammar, "i" instead of "I" in English, a missing accent that changes the word (for example Spanish "si" → "sí" for "yes", "esta" → "está", "mi" → "mí" after a preposition).
 NOT a mistake: punctuation, a missing capital letter at the start of the sentence, informal or short spoken style, another correct way to say the same thing.
 Never replace a correct word by another correct word just to sound better (for example "una" → "la", "it's" → "it is").
 If the message has no real mistake, return an empty list. When in doubt, it is NOT a mistake.
