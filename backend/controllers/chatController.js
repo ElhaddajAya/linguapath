@@ -182,7 +182,8 @@ function changeSeulementLaForme(faux, correct, message)
 
     // La "bonne" version est déjà écrite telle quelle dans le message de l'apprenant
     // ex : "Quiero una paella" → "Quiero una paella, por favor." alors qu'il avait écrit "..., por favor."
-    if (sansPonctuation(message).includes(b)) return true
+    // (on compare des mots entiers : "ago" ne doit pas être trouvé dans "agos")
+    if ((' ' + sansPonctuation(message) + ' ').includes(' ' + b + ' ')) return true
 
     // Majuscule du tout premier mot du message : on l'ignore...
     const auDebutDuMessage = sansPonctuation(message).startsWith(a)
