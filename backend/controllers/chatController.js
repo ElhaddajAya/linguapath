@@ -96,7 +96,8 @@ const EXEMPLES_CORRECTION = {
 "Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","explication":"verbo: primera persona (yo)"},{"faux":"mazanas","correct":"manzanas","explication":"ortografía"},{"faux":"Tambien","correct":"También","explication":"falta la tilde"}]}`,
 
     'Français': `"Je voudrais un café, s'il vous plaît." → {"erreurs":[]}
-"Je veut une table pour deux. C'est tres bien." → {"erreurs":[{"faux":"Je veut","correct":"Je veux","explication":"verbe : première personne"},{"faux":"tres","correct":"très","explication":"accent manquant"}]}
+"On peut payer par carte ? Il est quelle heure ?" → {"erreurs":[]}
+"Ils mange au restaurant. C'est tres bon." → {"erreurs":[{"faux":"Ils mange","correct":"Ils mangent","explication":"verbe : accord avec « ils »"},{"faux":"tres","correct":"très","explication":"accent manquant"}]}
 "J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","explication":"accent manquant (à)"},{"faux":"deux jour","correct":"deux jours","explication":"pluriel"}]}`,
 
     'Allemand': `"Ich möchte einen Kaffee, bitte." → {"erreurs":[]}
@@ -322,6 +323,8 @@ function filtrerCorrections(erreurs, message)
     return (Array.isArray(erreurs) ? erreurs : [])
         .filter(e => e && e.faux && e.correct)
         .filter(e => !changeSeulementLaForme(e.faux, e.correct, message))
+        // une explication qui parle de style = pas une vraie faute ("'en tout' est moins idiomatique")
+        .filter(e => !/idiomati|naturel|natural|style|plus courant|more common|mieux|better|registre/i.test(e.explication || ''))
         .filter(e =>
         {
             // le texte "faux" doit exister dans le message
@@ -360,7 +363,7 @@ A real mistake =
 - a wrong verb form, tense or person. The learner talks about THEMSELF (e.g. a customer who writes "you want" when they mean "I want")
 - wrong gender or number agreement, a missing or wrong word that breaks the grammar
 NOT a mistake: punctuation, a missing capital letter at the start of the sentence, numbers written in digits, informal spoken style, another correct way to say the same thing.
-Never replace a correct word by another correct word just to sound better.
+Never replace a correct word by another correct word just to sound better, and never change the meaning of the sentence.
 If the message has no real mistake, return an empty list.
 Examples:
 ${exemples}
@@ -421,7 +424,8 @@ ${scenario.description ? `The learner's role (written in French): "${scenario.de
   The learner is NOT you: write them as the learner, about the learner ("I...", "My..."). No contradiction with what the learner already said.
   Example in a doctor scene: the doctor asks "Have you had any fever?"
   Good suggestions (the patient answers): "Yes, I have a mild fever." / "No, I don't have a fever." / "I'm not sure, I feel hot."
-  Bad suggestions (the doctor speaks): "Have you noticed any nausea?" / "I will prescribe paracetamol." 
+  Bad suggestions (the doctor speaks): "Have you noticed any nausea?" / "I will prescribe paracetamol."
+  Same in a shop: the seller asks "What would you like?" → good: "Two apples, please." / bad: "How many apples do you want?" 
 Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
 
     // On enlève les lignes "💡 Correction" de l'historique,
