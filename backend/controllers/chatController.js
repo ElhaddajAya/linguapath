@@ -210,7 +210,8 @@ const SCHEMA_REPONSE = {
     type: 'object',
     properties: {
         reponse: { type: 'string' },
-        suggestions: { type: 'array', items: { type: 'string' } },
+        // exactement 3 suggestions (sinon le modèle renvoie parfois une liste vide)
+        suggestions: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
     },
     required: ['reponse', 'suggestions'],
 }
@@ -400,6 +401,7 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
         `${scenario.systemPrompt}
 
 You play this character in a role-play with a ${langueEN} learner (level ${niveau}).
+The learner's role (written in French): "${scenario.description}"
 Rules:
 - Answer ONLY as your character, in ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}. Never speak as the learner and never repeat the learner's message.
 - Level ${niveau}: ${niveauInstructions[niveau] || niveauInstructions['A1']}
@@ -411,10 +413,11 @@ Rules:
 - Keep it short (1 to 3 sentences). Always end with ONE short question that moves the scene on (what else, how many, the price, paying...), so the learner knows what to answer. Only one question per reply.
 - Do not correct the learner's mistakes (another tool does it).
 - If the learner goes off topic, kindly bring the conversation back to the scene.
-- Also write 3 short replies (one sentence, 5 to 10 words, level ${niveau}) that the LEARNER could say next, in ${langueEN}, grammatically correct.
-  The learner is the other person of the scene (e.g. the customer, the patient): the suggestions are said BY the learner TO you.
-  They answer YOUR reply, they agree with what the learner already said (no contradiction), and they give 3 different ideas.
-  Check each one: if it sounds like something YOU would say (advice, a diagnosis, an offer, your kind of question), replace it.
+- "suggestions" = 3 short sentences (5 to 10 words, level ${niveau}, in ${langueEN}) that the LEARNER could say to answer YOUR reply.
+  The learner is NOT you: write them as the learner, about the learner ("I...", "My..."). No contradiction with what the learner already said.
+  Example in a doctor scene: the doctor asks "Have you had any fever?"
+  Good suggestions (the patient answers): "Yes, I have a mild fever." / "No, I don't have a fever." / "I'm not sure, I feel hot."
+  Bad suggestions (the doctor speaks): "Have you noticed any nausea?" / "I will prescribe paracetamol." 
 Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
 
     // On enlève les lignes "💡 Correction" de l'historique,

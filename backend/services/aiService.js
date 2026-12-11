@@ -170,14 +170,21 @@ const envoyerMessage = async (
 
     if (fournisseur === 'local')
     {
-        return appelerOllama(messages, temperature, options)
+        // une ligne dans le terminal du backend pour chaque appel → on voit que le modèle local répond, et en combien de temps
+        const debut = Date.now()
+        const reponse = await appelerOllama(messages, temperature, options)
+        console.log(`[IA locale] ${OLLAMA_MODEL} → ${((Date.now() - debut) / 1000).toFixed(1)} s`)
+        return reponse
     }
 
     // Mode cloud : si internet coupe en plein appel et qu'on est en "auto",
     // on bascule sur le modèle local au lieu d'afficher une erreur
     try
     {
-        return await appelerOpenAI(messages, temperature, model, options)
+        const debut = Date.now()
+        const reponse = await appelerOpenAI(messages, temperature, model, options)
+        console.log(`[IA cloud] ${model} → ${((Date.now() - debut) / 1000).toFixed(1)} s`)
+        return reponse
     } catch (err)
     {
         if (modeIA === 'auto')

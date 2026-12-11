@@ -451,6 +451,9 @@ export default function Chat() {
 
       if (res.data.suggestions?.length) {
         enrichirSuggestions(res.data.suggestions);
+      } else {
+        // pas de nouvelles suggestions → on enlève les anciennes (elles ne vont plus avec la conversation)
+        setSuggestionsData([]);
       }
     } catch (err) {
       setHistorique((prev) => [
