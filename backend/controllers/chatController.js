@@ -83,6 +83,109 @@ const reglesSaisie = {
   ✅ VALIDE   : "shukraan jazeelan" → "shukran jazeilan" — phonétique incorrecte`,
 }
 
+// ── Exemples de correction pour les 4 langues du mode hors ligne ──
+// On met seulement les exemples de la langue du scénario dans le prompt (prompt court = plus rapide).
+// Chaque langue a : une phrase correcte (→ liste vide) et des phrases avec les fautes qu'on voit souvent.
+const EXEMPLES_CORRECTION = {
+    'Anglais': `"I want a coffee, please." → {"erreurs":[]}
+"yeah it's about a 7 tho" → {"erreurs":[]}
+"i have a quesition. She go home." → {"erreurs":[{"faux":"i","correct":"I","explication":"\"I\" is always a capital letter"},{"faux":"quesition","correct":"question","explication":"spelling"},{"faux":"She go","correct":"She goes","explication":"verb: third person"}]}`,
+
+    'Espagnol': `"Quiero una paella, por favor." → {"erreurs":[]}
+"Si, me gusta." → {"erreurs":[{"faux":"Si","correct":"Sí","explication":"falta la tilde (sí = oui)"}]}
+"Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","explication":"verbo: primera persona (yo)"},{"faux":"mazanas","correct":"manzanas","explication":"ortografía"},{"faux":"Tambien","correct":"También","explication":"falta la tilde"}]}`,
+
+    'Français': `"Je voudrais un café, s'il vous plaît." → {"erreurs":[]}
+"Je veut une table pour deux. C'est tres bien." → {"erreurs":[{"faux":"Je veut","correct":"Je veux","explication":"verbe : première personne"},{"faux":"tres","correct":"très","explication":"accent manquant"}]}
+"J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","explication":"accent manquant (à)"},{"faux":"deux jour","correct":"deux jours","explication":"pluriel"}]}`,
+
+    'Allemand': `"Ich möchte einen Kaffee, bitte." → {"erreurs":[]}
+"Ich habe einen hund. Das ist fur mich." → {"erreurs":[{"faux":"hund","correct":"Hund","explication":"Nomen schreibt man groß"},{"faux":"fur","correct":"für","explication":"Umlaut fehlt"}]}
+"Ich gehen nach Hause." → {"erreurs":[{"faux":"Ich gehen","correct":"Ich gehe","explication":"Verb: erste Person (ich)"}]}`,
+}
+
+// ── Fautes très fréquentes, vérifiées directement dans le code ──
+// Le petit modèle en oublie parfois une. Ici, ce sont des mots qui n'existent PAS sans l'accent
+// ou l'apostrophe, donc pas de risque de fausse correction. (liste courte et sûre)
+const FAUTES_FREQUENTES = {
+    'Anglais': {
+        explication: 'apostrophe missing',
+        mots: { im: "I'm", ive: "I've", dont: "don't", doesnt: "doesn't", didnt: "didn't", isnt: "isn't", havent: "haven't", thats: "that's" },
+    },
+    'Espagnol': {
+        explication: 'falta la tilde',
+        mots: { tambien: 'también', aqui: 'aquí', despues: 'después', ademas: 'además', todavia: 'todavía', adios: 'adiós', facil: 'fácil', dificil: 'difícil', rapido: 'rápido' },
+    },
+    'Français': {
+        explication: 'accent manquant',
+        mots: { tres: 'très', deja: 'déjà', voila: 'voilà', apres: 'après', etre: 'être', francais: 'français', garcon: 'garçon', bientot: 'bientôt', hopital: 'hôpital' },
+    },
+    'Allemand': {
+        explication: 'Umlaut fehlt',
+        mots: { fur: 'für', uber: 'über', mude: 'müde', fruhstuck: 'Frühstück', naturlich: 'natürlich', zuruck: 'zurück', spater: 'später', ungefahr: 'ungefähr' },
+    },
+}
+
+// Cherche ces fautes dans le message → corrections au même format que celles du modèle
+function chercherFautesFrequentes(message, langue)
+{
+    const regles = FAUTES_FREQUENTES[langue]
+    const trouvees = []
+
+    // Anglais : "i" tout seul en minuscule → "I"
+    if (langue === 'Anglais' && /(^|[^\p{L}'])i([^\p{L}']|$)/u.test(message))
+    {
+        trouvees.push({ faux: 'i', correct: 'I', explication: '"I" is always a capital letter' })
+    }
+
+    // Espagnol : "si" au début pour dire "oui" ("Si", "Si, quiero...") → "Sí"
+    // (on ne touche pas au "si" = "if", comme dans "Si tienes tiempo...")
+    const debutSi = message.trim().match(/^(si)\s*([,.!]|$)/i)
+    if (langue === 'Espagnol' && debutSi)
+    {
+        trouvees.push({ faux: debutSi[1], correct: debutSi[1][0] === 'S' ? 'Sí' : 'sí', explication: 'falta la tilde (sí = oui)' })
+    }
+
+    if (!regles) return trouvees
+
+    // On découpe le message en mots (lettres seulement) et on cherche chaque mot dans la liste
+    const mots = message.match(/\p{L}+/gu) || []
+    for (const mot of mots)
+    {
+        const bonMot = regles.mots[mot.toLowerCase()]
+        if (!bonMot) continue
+        // on garde la majuscule du début si l'apprenant en avait mis une
+        const correct = mot[0] === mot[0].toUpperCase() ? bonMot[0].toUpperCase() + bonMot.slice(1) : bonMot
+        trouvees.push({ faux: mot, correct, explication: regles.explication })
+    }
+    return trouvees
+}
+
+// ── Explication simple quand seul un accent ou une majuscule change ──
+// (le modèle se trompe parfois d'explication, ex : "il manque une tilde" pour "manchedo" → "manchego")
+const EXPLICATION_ACCENT = { 'Anglais': 'missing accent', 'Espagnol': 'falta la tilde', 'Français': 'accent manquant', 'Allemand': 'Umlaut fehlt' }
+const EXPLICATION_ORTHOGRAPHE = { 'Anglais': 'spelling', 'Espagnol': 'ortografía', 'Français': 'orthographe', 'Allemand': 'Rechtschreibung' }
+const EXPLICATION_MAJUSCULE = { 'Espagnol': 'mayúscula', 'Français': 'majuscule', 'Allemand': 'Nomen schreibt man groß' }
+
+function corrigerExplication(e, langue)
+{
+    const sansAccents = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '')
+    if (e.faux !== e.correct && sansAccents(e.faux) === sansAccents(e.correct) && EXPLICATION_ACCENT[langue])
+    {
+        return { ...e, explication: EXPLICATION_ACCENT[langue] }
+    }
+    if (e.faux !== e.correct && e.faux.toLowerCase() === e.correct.toLowerCase() && EXPLICATION_MAJUSCULE[langue])
+    {
+        return { ...e, explication: EXPLICATION_MAJUSCULE[langue] }
+    }
+    // Le modèle parle d'accent alors que ce n'est pas un problème d'accent → on dit juste "orthographe"
+    if (/tilde|acento|accent|umlaut/i.test(e.explication || '') && EXPLICATION_ORTHOGRAPHE[langue])
+    {
+        return { ...e, explication: EXPLICATION_ORTHOGRAPHE[langue] }
+    }
+    return e
+}
+
 // ── Schémas JSON : on oblige le modèle à répondre exactement dans ce format ──
 const SCHEMA_CORRECTION = {
     type: 'object',
@@ -178,12 +281,15 @@ function changeSeulementLaForme(faux, correct, message)
 {
     const a = sansPonctuation(faux)
     const b = sansPonctuation(correct)
-    if (a === b) return true // seule la ponctuation change
+    // seule la ponctuation change... sauf l'apostrophe, qui est une vraie faute ("dont" → "don't")
+    const avecApostrophe = t => (t || '').replace(/’/g, "'").replace(/[^\p{L}\p{M}\p{N}\s']/gu, '').replace(/\s+/g, ' ').trim()
+    if (avecApostrophe(faux) === avecApostrophe(correct)) return true
 
-    // La "bonne" version est déjà écrite telle quelle dans le message de l'apprenant
+    // La "bonne" version (plusieurs mots) est déjà écrite telle quelle dans le message de l'apprenant
     // ex : "Quiero una paella" → "Quiero una paella, por favor." alors qu'il avait écrit "..., por favor."
     // (on compare des mots entiers : "ago" ne doit pas être trouvé dans "agos")
-    if ((' ' + sansPonctuation(message) + ' ').includes(' ' + b + ' ')) return true
+    // Pas pour un seul mot : "i" → "I" reste une faute même si "I" est bien écrit ailleurs dans la phrase
+    if (b.includes(' ') && (' ' + sansPonctuation(message) + ' ').includes(' ' + b + ' ')) return true
 
     // Majuscule du tout premier mot du message : on l'ignore...
     const auDebutDuMessage = sansPonctuation(message).startsWith(a)
@@ -210,11 +316,23 @@ function filtrerCorrections(erreurs, message)
     return (Array.isArray(erreurs) ? erreurs : [])
         .filter(e => e && e.faux && e.correct)
         .filter(e => !changeSeulementLaForme(e.faux, e.correct, message))
-        .filter(e => messageCherche.includes(pourChercher(e.faux)))
         .filter(e =>
         {
-            const cle = pourChercher(e.faux)
-            if (dejaVues.has(cle)) return false
+            // le texte "faux" doit exister dans le message
+            const faux = pourChercher(e.faux)
+            // langues avec des espaces : on cherche des mots entiers ("a" ne doit pas être trouvé dans "café")
+            // chinois / japonais (pas d'espaces) : on cherche simplement le texte
+            if (/\p{Script=Latin}/u.test(faux)) return (' ' + messageCherche + ' ').includes(' ' + faux + ' ')
+            return messageCherche.includes(faux)
+        })
+        .filter(e =>
+        {
+            // même mot déjà corrigé, seul ou dans un groupe de mots (ex : "i" déjà dans "i have")
+            const cle = ' ' + pourChercher(e.faux) + ' '
+            for (const vue of dejaVues)
+            {
+                if (vue.includes(cle) || cle.includes(vue)) return false
+            }
             dejaVues.add(cle)
             return true
         })
@@ -224,47 +342,55 @@ function filtrerCorrections(erreurs, message)
 // ── Appel 1 : la correction ─────────────────────────────────────
 async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique)
 {
+    // Exemples de la langue du scénario (ou exemples simples pour les langues en ligne seulement)
+    const exemples = EXEMPLES_CORRECTION[scenario.langue]
+        || `"I want a coffee, please." → {"erreurs":[]}
+"She go to school." → {"erreurs":[{"faux":"She go","correct":"She goes","explication":"verb: third person"}]}`
+
     const systemPrompt =
-        `You are a strict ${langueEN} teacher. Find the REAL mistakes in the learner's message.
-Check every word of the message, one by one.
+        `You are a strict ${langueEN} teacher. Find ALL the real mistakes in the learner's message. Check every word, one by one.
 A real mistake =
-- a spelling mistake (e.g. "docter" → "doctor", "quesition" → "question"), including a missing or wrong accent (e.g. Spanish "tambien" → "también", "si" → "sí" for "yes", "esta" → "está")
-- a wrong verb form, tense or person. The learner speaks about THEMSELF (e.g. a customer saying "Quieres un café, por favor" means "Quiero")
+- a spelling mistake, including a missing accent or umlaut
+- a wrong verb form, tense or person. The learner talks about THEMSELF (e.g. a customer who writes "you want" when they mean "I want")
 - wrong gender or number agreement, a missing or wrong word that breaks the grammar
-- "i" instead of "I" in English
-NOT a mistake: punctuation, a missing capital letter at the start of the sentence, numbers written in digits ("a 7"), informal or short spoken style ("yeah", "tho"), another correct way to say the same thing.
-Never replace a correct word by another correct word just to sound better (for example "una" → "la", "it's" → "it is").
+NOT a mistake: punctuation, a missing capital letter at the start of the sentence, numbers written in digits, informal spoken style, another correct way to say the same thing.
+Never replace a correct word by another correct word just to sound better.
 If the message has no real mistake, return an empty list.
 Examples:
-"I want a coffee, please." → {"erreurs":[]}
-"Quiero una paella." → {"erreurs":[]}
-"She go to school." → {"erreurs":[{"faux":"She go","correct":"She goes","explication":"verb: third person singular"}]}
-"Yo quieres pan. Tambien agua." → {"erreurs":[{"faux":"quieres","correct":"quiero","explication":"verb: first person (yo)"},{"faux":"Tambien","correct":"También","explication":"missing accent"}]}
+${exemples}
 For each mistake: "faux" = the wrong words exactly as the learner wrote them, "correct" = the fixed words,
-"explication" = a short reason (max 6 words) in ${langueEN} that describes the real change (e.g. "spelling", "missing accent", "verb: first person").
+"explication" = a short reason (max 6 words) in ${langueEN} that says what really changed (spelling, accent, verb...).
 ${estLangueNonLatine ? `The learner may write in romanization (Latin letters). Never convert it to the native script. Only fix real sound or grammar mistakes.\n${reglesSaisie[scenario.langue] || ''}` : ''}
 Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"..."}]}`
 
+    // La dernière réplique du personnage aide le modèle à comprendre la phrase
+    // (ex : le vendeur demande "¿Qué quiere?" et l'apprenant répond "Quieres..." au lieu de "Quiero...")
+    const messagePourModele =
+        (derniereReplique ? `Character's last message (only to understand, do not correct it): "${derniereReplique}"\n` : '')
+        + `Learner's message to correct: "${message}"`
+
+    let erreursModele = []
     try
     {
         const brut = await envoyerMessage(
             systemPrompt,
             [],
-            // la dernière réplique du personnage aide à comprendre la phrase (ex : "Quieres" au lieu de "Quiero")
-            (derniereReplique ? `Character's last message (only to understand, do not correct it): "${derniereReplique}"\n` : '')
-            + `Learner's message to correct: "${message}"`,
+            messagePourModele,
             0.2,              // température basse → stable, pas "créatif"
             'gpt-4o-mini',
-            { format: SCHEMA_CORRECTION, maxTokens: 250 }
+            { format: SCHEMA_CORRECTION, maxTokens: 300 }
         )
-        const json = lireJSON(brut)
-        return filtrerCorrections(json?.erreurs, message)
+        erreursModele = lireJSON(brut)?.erreurs || []
     } catch (err)
     {
-        // Si la correction échoue, on continue quand même la conversation
+        // Si l'appel échoue, on continue quand même (les fautes fréquentes sont toujours vérifiées)
         console.warn('Correction impossible :', err.message)
-        return []
     }
+
+    // Corrections du modèle + fautes fréquentes trouvées par le code,
+    // puis le filtre enlève les fausses corrections et les doublons
+    const toutes = [...(Array.isArray(erreursModele) ? erreursModele : []), ...chercherFautesFrequentes(message, scenario.langue)]
+    return filtrerCorrections(toutes, message).map(e => corrigerExplication(e, scenario.langue))
 }
 
 // ── Appel 2 : la réplique du personnage + 3 suggestions ─────────
@@ -282,13 +408,13 @@ Rules:
 - If the learner asks a question, answer it first with a real answer (e.g. recommend something), then you can ask your question.
 - Follow exactly what the learner asks for (product, quantity...). Do not turn their request into something else, and do not repeat their request back as a question.
 - Write with the correct punctuation and accents of ${langueEN} (e.g. Spanish "¿...?" and "¡...!").
-- Keep it short (1 to 3 sentences). Always end with ONE short question that moves the scene on (e.g. what else, how many, the price, paying), so the learner knows what to answer. Only one question per reply.
+- Keep it short (1 to 3 sentences). Always end with ONE short question that moves the scene on (what else, how many, the price, paying...), so the learner knows what to answer. Only one question per reply.
 - Do not correct the learner's mistakes (another tool does it).
 - If the learner goes off topic, kindly bring the conversation back to the scene.
-- Also write 3 short replies (5 to 10 words, level ${niveau}) that the LEARNER could say next, in ${langueEN}, grammatically correct.
-  The learner is the other person of the scene (e.g. the customer, the patient). The suggestions are said BY the learner TO you, in the first person ("I...").
+- Also write 3 short replies (one sentence, 5 to 10 words, level ${niveau}) that the LEARNER could say next, in ${langueEN}, grammatically correct.
+  The learner is the other person of the scene (e.g. the customer, the patient): the suggestions are said BY the learner TO you.
   They answer YOUR reply, they agree with what the learner already said (no contradiction), and they give 3 different ideas.
-  Check each suggestion: if it sounds like something YOU would say (advice, a diagnosis, an offer, a question you would ask), replace it.
+  Check each one: if it sounds like something YOU would say (advice, a diagnosis, an offer, your kind of question), replace it.
 Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
 
     // On enlève les lignes "💡 Correction" de l'historique,
@@ -349,7 +475,7 @@ const envoyerMessageChat = async (req, res) =>
         // d'une conversation). Ce ne sont pas des phrases de l'apprenant → pas de correction.
         const estMessageTechnique = message.startsWith('__SUGGESTIONS_ONLY__') || message.startsWith('Begin the scenario now')
 
-        // Dernière réplique du personnage (sans les lignes 💡) → donnée en contexte à la correction
+        // Dernière réplique du personnage (sans les lignes 💡) → donnée comme contexte à la correction
         const dernierMessageIA = [...(historique || [])].reverse().find(m => m.role === 'assistant')
         const derniereReplique = (dernierMessageIA?.contenu || '')
             .split('\n').filter(l => !l.trim().startsWith('💡')).join(' ').trim()
@@ -382,4 +508,4 @@ const envoyerMessageChat = async (req, res) =>
     }
 }
 
-module.exports = { envoyerMessageChat, filtrerCorrections }
+module.exports = { envoyerMessageChat, filtrerCorrections, chercherFautesFrequentes, corrigerExplication }
