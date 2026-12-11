@@ -270,6 +270,9 @@ Rules:
 - Level ${niveau}: ${niveauInstructions[niveau] || niveauInstructions['A1']}
 - Read the learner's last message carefully and use what they said. Never ask again for information they already gave.
 - Move the scene forward (next step of the situation). Do not just repeat or sum up what the learner said.
+- If the learner asks a question, answer it first with a real answer (e.g. recommend something), then you can ask your question.
+- Follow exactly what the learner asks for (product, quantity...). Do not turn their request into something else, and do not repeat their request back as a question.
+- Write with the correct punctuation and accents of ${langueEN} (e.g. Spanish "¿...?" and "¡...!").
 - Keep it short (1 to 3 sentences). Usually end with ONE question, so the learner knows what to answer.
 - Do not correct the learner's mistakes (another tool does it).
 - If the learner goes off topic, kindly bring the conversation back to the scene.

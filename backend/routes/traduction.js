@@ -72,13 +72,16 @@ CRITICAL RULES:
 - If a paragraph is a question → translate the question as a question. Do NOT answer it.
 - Lines starting with "💡 Correction :" are grammar corrections → translate the ENTIRE line including the explanation after the dash (—).
 - Do NOT answer, explain, describe, or add any information beyond the translation.
+- Check French grammar: gender and agreement (« quel fruit », not « quelle fruit »).
+- Spanish "plátano" = « banane » (not « plantain »).
 - Translate the MEANING, in natural French, as a French speaker would say it in this situation.
   Pick the word that fits the context, not the first dictionary word
   (e.g. a "throbbing" pain → une douleur « lancinante », not « palpitante » ; "it hurts there" → « ça fait mal à cet endroit », not « là-bas »).
 
 PRONOUN RULES — very important:
 - The text is a dialogue between a speaker and a listener.
-- "you/usted/Sie/you" addressing the listener → translate as "vous" (not "il/elle/lui/leur")
+- Formal "usted/ustedes/Sie" → "vous". Informal "tú/du" (and Spanish "te/ti/tu") → "tu". English "you" → "vous".
+  Never translate "you/tú/usted/Sie" as "il/elle/lui/leur".
 - "le/la/les" as indirect object for usted/Sie → translate as "vous" not "lui/leur"
 - "I/je/yo/ich" = first person → keep as first person in French
 - NEVER introduce a third person ("il", "elle", "lui") if the original has none.
