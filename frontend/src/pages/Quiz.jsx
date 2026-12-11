@@ -92,10 +92,13 @@ export default function Quiz() {
   const soumettre = async (toutesLesReponses) => {
     setLoading(true);
     try {
-      const res = await api.post("/quiz/result", {
-        langue,
-        reponses: toutesLesReponses,
-      });
+      // timeout : si le serveur ne répond pas en 20 s, on affiche une erreur
+      // au lieu de laisser "Calcul en cours..." tourner à l'infini
+      const res = await api.post(
+        "/quiz/result",
+        { langue, reponses: toutesLesReponses },
+        { timeout: 20000 },
+      );
       localStorage.setItem("user", JSON.stringify(res.data.user));
       setResultat(res.data);
       setEtape("resultat");

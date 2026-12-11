@@ -268,10 +268,14 @@ You play this character in a role-play with a ${langueEN} learner (level ${nivea
 Rules:
 - Answer ONLY as your character, in ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}. Never speak as the learner and never repeat the learner's message.
 - Level ${niveau}: ${niveauInstructions[niveau] || niveauInstructions['A1']}
-- Ask only one question at a time. Remember what the learner said before and stay logical.
+- Read the learner's last message carefully and use what they said. Never ask again for information they already gave.
+- Move the scene forward (next step of the situation). Do not just repeat or sum up what the learner said.
+- Keep it short (1 to 3 sentences). Usually end with ONE question, so the learner knows what to answer.
 - Do not correct the learner's mistakes (another tool does it).
 - If the learner goes off topic, kindly bring the conversation back to the scene.
 - Also write 3 short replies (5 to 8 words, level ${niveau}) that the LEARNER could say next, in ${langueEN}, grammatically correct.
+  They answer YOUR reply, they agree with what the learner already said (no contradiction), and they give 3 different ideas.
+  Never put your character's own questions or sentences in the suggestions.
 Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
 
     // On enlève les lignes "💡 Correction" de l'historique,
@@ -328,9 +332,13 @@ const envoyerMessageChat = async (req, res) =>
         const langueEN = LANGUES_EN[scenario.langue] || scenario.langue
         const estLangueNonLatine = ['Coréen', 'Japonais', 'Chinois', 'Arabe'].includes(scenario.langue)
 
+        // Le frontend envoie aussi des messages "techniques" (début du scénario, reprise
+        // d'une conversation). Ce ne sont pas des phrases de l'apprenant → pas de correction.
+        const estMessageTechnique = message.startsWith('__SUGGESTIONS_ONLY__') || message.startsWith('Begin the scenario now')
+
         // Les deux appels sont indépendants → on les lance en même temps
         const [corrections, reponsePersonnage] = await Promise.all([
-            corrigerMessage(message, scenario, langueEN, estLangueNonLatine),
+            estMessageTechnique ? [] : corrigerMessage(message, scenario, langueEN, estLangueNonLatine),
             repondreEnPersonnage(message, historique, scenario, niveauUser, langueEN, estLangueNonLatine),
         ])
 

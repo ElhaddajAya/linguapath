@@ -38,6 +38,16 @@ function repairJson(str)
     return out
 }
 const router = express.Router()
+
+// Forme du JSON attendu (utilisé par Ollama pour forcer la réponse)
+const SCHEMA_TRADUCTION = {
+    type: 'object',
+    properties: {
+        romanisation: { type: 'string' },
+        traduction: { type: 'string' },
+    },
+    required: ['romanisation', 'traduction'],
+}
 const { protect } = require('../middleware/authMiddleware')
 const { envoyerMessage } = require('../services/aiService')
 
@@ -62,6 +72,9 @@ CRITICAL RULES:
 - If a paragraph is a question → translate the question as a question. Do NOT answer it.
 - Lines starting with "💡 Correction :" are grammar corrections → translate the ENTIRE line including the explanation after the dash (—).
 - Do NOT answer, explain, describe, or add any information beyond the translation.
+- Translate the MEANING, in natural French, as a French speaker would say it in this situation.
+  Pick the word that fits the context, not the first dictionary word
+  (e.g. a "throbbing" pain → une douleur « lancinante », not « palpitante » ; "it hurts there" → « ça fait mal à cet endroit », not « là-bas »).
 
 PRONOUN RULES — very important:
 - The text is a dialogue between a speaker and a listener.
@@ -198,7 +211,12 @@ Return ONLY the JSON, nothing else. No markdown, no code blocks, no explanations
 
         const modelAUtiliser = 'gpt-4o-mini'
 
-        const reponse = await envoyerMessage(systemPrompt, [], texte, 1, modelAUtiliser)
+        // Température basse → traduction stable (pas besoin de créativité ici)
+        // format → on force le modèle local à répondre avec ce JSON exact
+        const reponse = await envoyerMessage(systemPrompt, [], texte, 0.2, modelAUtiliser, {
+            format: SCHEMA_TRADUCTION,
+            maxTokens: 400,
+        })
         const clean = reponse.replace(/```json|```/g, '').trim()
 
         let data
