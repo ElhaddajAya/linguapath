@@ -70,7 +70,7 @@ CRITICAL RULES:
 - TRANSLATE the ENTIRE text from first word to last word. NEVER stop halfway. NEVER skip any paragraph.
 - If the text has multiple paragraphs → translate ALL of them, in order, separated by a blank line.
 - If a paragraph is a question → translate the question as a question. Do NOT answer it.
-- Lines starting with "💡 Correction :" are grammar corrections → translate the ENTIRE line including the explanation after the dash (—).
+- Lines starting with "💡 Correction :" are grammar corrections → keep the two quoted words EXACTLY as they are (never translate or change them), and translate only the explanation after the dash (—).
 - Do NOT answer, explain, describe, or add any information beyond the translation.
 - Check French grammar: gender and agreement (« quel fruit », not « quelle fruit »).
 - Spanish "plátano" = « banane » (not « plantain »).

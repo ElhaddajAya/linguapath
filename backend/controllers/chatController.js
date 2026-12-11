@@ -222,19 +222,26 @@ function filtrerCorrections(erreurs, message)
 }
 
 // ── Appel 1 : la correction ─────────────────────────────────────
-async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine)
+async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique)
 {
     const systemPrompt =
         `You are a strict ${langueEN} teacher. Find the REAL mistakes in the learner's message.
-A real mistake = wrong spelling, wrong verb form or tense, wrong gender or number agreement, a missing or wrong word that breaks the grammar, "i" instead of "I" in English, a missing accent that changes the word (for example Spanish "si" → "sí" for "yes", "esta" → "está", "mi" → "mí" after a preposition).
-NOT a mistake: punctuation, a missing capital letter at the start of the sentence, informal or short spoken style, another correct way to say the same thing.
+Check every word of the message, one by one.
+A real mistake =
+- a spelling mistake (e.g. "docter" → "doctor", "quesition" → "question"), including a missing or wrong accent (e.g. Spanish "tambien" → "también", "si" → "sí" for "yes", "esta" → "está")
+- a wrong verb form, tense or person. The learner speaks about THEMSELF (e.g. a customer saying "Quieres un café, por favor" means "Quiero")
+- wrong gender or number agreement, a missing or wrong word that breaks the grammar
+- "i" instead of "I" in English
+NOT a mistake: punctuation, a missing capital letter at the start of the sentence, numbers written in digits ("a 7"), informal or short spoken style ("yeah", "tho"), another correct way to say the same thing.
 Never replace a correct word by another correct word just to sound better (for example "una" → "la", "it's" → "it is").
-If the message has no real mistake, return an empty list. When in doubt, it is NOT a mistake.
+If the message has no real mistake, return an empty list.
 Examples:
 "I want a coffee, please." → {"erreurs":[]}
 "Quiero una paella." → {"erreurs":[]}
-"She go to school." → {"erreurs":[{"faux":"She go","correct":"She goes","explication":"third person singular"}]}
-For each mistake: "faux" = the wrong words exactly as the learner wrote them, "correct" = the fixed words, "explication" = a short reason (max 8 words) in ${langueEN}.
+"She go to school." → {"erreurs":[{"faux":"She go","correct":"She goes","explication":"verb: third person singular"}]}
+"Yo quieres pan. Tambien agua." → {"erreurs":[{"faux":"quieres","correct":"quiero","explication":"verb: first person (yo)"},{"faux":"Tambien","correct":"También","explication":"missing accent"}]}
+For each mistake: "faux" = the wrong words exactly as the learner wrote them, "correct" = the fixed words,
+"explication" = a short reason (max 6 words) in ${langueEN} that describes the real change (e.g. "spelling", "missing accent", "verb: first person").
 ${estLangueNonLatine ? `The learner may write in romanization (Latin letters). Never convert it to the native script. Only fix real sound or grammar mistakes.\n${reglesSaisie[scenario.langue] || ''}` : ''}
 Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"..."}]}`
 
@@ -243,7 +250,9 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"...
         const brut = await envoyerMessage(
             systemPrompt,
             [],
-            `Learner's message: "${message}"`,
+            // la dernière réplique du personnage aide à comprendre la phrase (ex : "Quieres" au lieu de "Quiero")
+            (derniereReplique ? `Character's last message (only to understand, do not correct it): "${derniereReplique}"\n` : '')
+            + `Learner's message to correct: "${message}"`,
             0.2,              // température basse → stable, pas "créatif"
             'gpt-4o-mini',
             { format: SCHEMA_CORRECTION, maxTokens: 250 }
@@ -273,12 +282,13 @@ Rules:
 - If the learner asks a question, answer it first with a real answer (e.g. recommend something), then you can ask your question.
 - Follow exactly what the learner asks for (product, quantity...). Do not turn their request into something else, and do not repeat their request back as a question.
 - Write with the correct punctuation and accents of ${langueEN} (e.g. Spanish "¿...?" and "¡...!").
-- Keep it short (1 to 3 sentences). Usually end with ONE question, so the learner knows what to answer.
+- Keep it short (1 to 3 sentences). Always end with ONE short question that moves the scene on (e.g. what else, how many, the price, paying), so the learner knows what to answer. Only one question per reply.
 - Do not correct the learner's mistakes (another tool does it).
 - If the learner goes off topic, kindly bring the conversation back to the scene.
-- Also write 3 short replies (5 to 8 words, level ${niveau}) that the LEARNER could say next, in ${langueEN}, grammatically correct.
+- Also write 3 short replies (5 to 10 words, level ${niveau}) that the LEARNER could say next, in ${langueEN}, grammatically correct.
+  The learner is the other person of the scene (e.g. the customer, the patient). The suggestions are said BY the learner TO you, in the first person ("I...").
   They answer YOUR reply, they agree with what the learner already said (no contradiction), and they give 3 different ideas.
-  Never put your character's own questions or sentences in the suggestions.
+  Check each suggestion: if it sounds like something YOU would say (advice, a diagnosis, an offer, a question you would ask), replace it.
 Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
 
     // On enlève les lignes "💡 Correction" de l'historique,
@@ -339,9 +349,14 @@ const envoyerMessageChat = async (req, res) =>
         // d'une conversation). Ce ne sont pas des phrases de l'apprenant → pas de correction.
         const estMessageTechnique = message.startsWith('__SUGGESTIONS_ONLY__') || message.startsWith('Begin the scenario now')
 
+        // Dernière réplique du personnage (sans les lignes 💡) → donnée en contexte à la correction
+        const dernierMessageIA = [...(historique || [])].reverse().find(m => m.role === 'assistant')
+        const derniereReplique = (dernierMessageIA?.contenu || '')
+            .split('\n').filter(l => !l.trim().startsWith('💡')).join(' ').trim()
+
         // Les deux appels sont indépendants → on les lance en même temps
         const [corrections, reponsePersonnage] = await Promise.all([
-            estMessageTechnique ? [] : corrigerMessage(message, scenario, langueEN, estLangueNonLatine),
+            estMessageTechnique ? [] : corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique),
             repondreEnPersonnage(message, historique, scenario, niveauUser, langueEN, estLangueNonLatine),
         ])
 
