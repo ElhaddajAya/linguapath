@@ -169,6 +169,11 @@ const EXPLICATION_MAJUSCULE = { 'Espagnol': 'mayúscula', 'Français': 'majuscul
 
 function corrigerExplication(e, langue)
 {
+    // Anglais : "i" → "I", "i've" → "I've"... la vraie raison n'est pas "début de phrase"
+    if (langue === 'Anglais' && /^i\b/.test(e.faux) && /^I\b/.test(e.correct))
+    {
+        return { ...e, explication: '"I" is always a capital letter' }
+    }
     const sansAccents = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '')
     if (e.faux !== e.correct && sansAccents(e.faux) === sansAccents(e.correct) && EXPLICATION_ACCENT[langue])
     {
