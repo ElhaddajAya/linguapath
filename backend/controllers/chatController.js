@@ -97,6 +97,7 @@ const EXEMPLES_CORRECTION = {
 
     'Français': `"Je voudrais un café, s'il vous plaît." → {"erreurs":[]}
 "On peut payer par carte ? Il est quelle heure ?" → {"erreurs":[]}
+"Je prendrais une soupe. Vous habitez où ?" → {"erreurs":[]}
 "Ils mange au restaurant. C'est tres bon." → {"erreurs":[{"faux":"Ils mange","correct":"Ils mangent","explication":"verbe : accord avec « ils »"},{"faux":"tres","correct":"très","explication":"accent manquant"}]}
 "J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","explication":"accent manquant (à)"},{"faux":"deux jour","correct":"deux jours","explication":"pluriel"}]}`,
 
@@ -289,7 +290,7 @@ function changeSeulementLaForme(faux, correct, message)
     const a = sansPonctuation(faux)
     const b = sansPonctuation(correct)
     // seule la ponctuation change... sauf l'apostrophe, qui est une vraie faute ("dont" → "don't")
-    const avecApostrophe = t => (t || '').replace(/’/g, "'").replace(/[^\p{L}\p{M}\p{N}\s']/gu, '').replace(/\s+/g, ' ').trim()
+    const avecApostrophe = t => (t || '').replace(/’/g, "'").replace(/-/g, ' ').replace(/[^\p{L}\p{M}\p{N}\s']/gu, '').replace(/\s+/g, ' ').trim()
     if (avecApostrophe(faux) === avecApostrophe(correct)) return true
 
     // La "bonne" version (plusieurs mots) est déjà écrite telle quelle dans le message de l'apprenant
@@ -324,7 +325,7 @@ function filtrerCorrections(erreurs, message)
         .filter(e => e && e.faux && e.correct)
         .filter(e => !changeSeulementLaForme(e.faux, e.correct, message))
         // une explication qui parle de style = pas une vraie faute ("'en tout' est moins idiomatique")
-        .filter(e => !/idiomati|naturel|natural|style|plus courant|more common|mieux|better|registre/i.test(e.explication || ''))
+        .filter(e => !/idiomati|naturel|natural|style|plus courant|more common|mieux|better|registre|poli|höflich|cortés|cortes|familier|informal|umgangssprach|coloquial/i.test(e.explication || ''))
         .filter(e =>
         {
             // le texte "faux" doit exister dans le message
@@ -362,7 +363,7 @@ A real mistake =
 - a spelling mistake, including a missing accent or umlaut
 - a wrong verb form, tense or person. The learner talks about THEMSELF (e.g. a customer who writes "you want" when they mean "I want")
 - wrong gender or number agreement, a missing or wrong word that breaks the grammar
-NOT a mistake: punctuation, a missing capital letter at the start of the sentence, numbers written in digits, informal spoken style, another correct way to say the same thing.
+NOT a mistake: punctuation, a hyphen, a missing capital letter at the start of the sentence, numbers written in digits, informal spoken style (including spoken questions without inversion), a polite conditional instead of the present or future (e.g. "je voudrais", "je prendrais", "I would like"), another correct way to say the same thing.
 Never replace a correct word by another correct word just to sound better, and never change the meaning of the sentence.
 If the message has no real mistake, return an empty list.
 Examples:
