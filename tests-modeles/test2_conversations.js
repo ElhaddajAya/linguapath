@@ -38,7 +38,8 @@ const DESCRIPTIONS = {
   "de-2": "Tu cherches un appartement — pose tes questions au propriétaire.",
 };
 
-const URL_OLLAMA = "http://localhost:11434/api/chat";
+// 127.0.0.1 plutôt que "localhost" : Node essaie parfois l'adresse IPv6 (::1) et n'arrive pas à joindre Ollama
+const URL_OLLAMA = (process.env.OLLAMA_URL || "http://127.0.0.1:11434") + "/api/chat";
 const BACKEND = process.env.BACKEND_PATH;
 const CLE_OPENAI = process.env.OPENAI_API_KEY; // optionnelle
 const FICHIER_RESULTATS = "resultats_test2.csv";
@@ -495,4 +496,8 @@ async function main() {
   console.log(`\nDétail enregistré dans ${FICHIER_RESULTATS}`);
 }
 
-main().catch((e) => console.error("Erreur :", e.message));
+main().catch((e) => {
+  // "fetch failed" seul ne dit rien → on affiche aussi la vraie cause (connexion refusée, délai dépassé...)
+  console.error("Erreur :", e.message);
+  if (e.cause) console.error("Cause :", e.cause.code || "", e.cause.message || e.cause);
+});
