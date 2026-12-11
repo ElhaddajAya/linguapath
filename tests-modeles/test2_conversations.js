@@ -25,6 +25,19 @@ const path = require("path");
 // 1. Réglages
 // ------------------------------------------------------------
 const MODELES = ["gemma4:e2b"]; // le modèle choisi (ajoutez "qwen3.5:4b" pour comparer)
+// Rôle de l'apprenant, comme le champ "description" des scénarios dans MongoDB
+// (le prompt du chat l'utilise pour savoir qui parle dans les suggestions)
+const DESCRIPTIONS = {
+  "en-1": "Tu ne te sens pas bien — décris tes symptômes au médecin.",
+  "en-2": "Tu es client au restaurant — commande ton repas.",
+  "fr-1": "Tu es client à la boulangerie — achète du pain et des viennoiseries.",
+  "fr-2": "Tu passes un entretien d'embauche — présente-toi au recruteur.",
+  "es-1": "Tu es client à l'hôtel — fais ta réservation à la réception.",
+  "es-2": "Tu es client à la pharmacie — explique ton problème au pharmacien.",
+  "de-1": "Tu fais tes courses au supermarché — demande ce dont tu as besoin.",
+  "de-2": "Tu cherches un appartement — pose tes questions au propriétaire.",
+};
+
 const URL_OLLAMA = "http://localhost:11434/api/chat";
 const BACKEND = process.env.BACKEND_PATH;
 const CLE_OPENAI = process.env.OPENAI_API_KEY; // optionnelle
@@ -367,7 +380,8 @@ async function main() {
 
     for (const conv of CONVERSATIONS) {
       // Le scénario et l'utilisateur, comme ils seraient dans MongoDB
-      scenarioCourant = { _id: conv.id, titre: conv.titre, theme: conv.theme, langue: conv.langue, systemPrompt: conv.systemPrompt };
+      scenarioCourant = { _id: conv.id, titre: conv.titre, theme: conv.theme, langue: conv.langue, systemPrompt: conv.systemPrompt,
+                          description: DESCRIPTIONS[conv.id] || `Tu es l'apprenant dans la scène : ${conv.titre}.` };
       const user = { _id: "test", langues: [{ langue: conv.langue, niveau: conv.niveau }] };
       const historique = [];
 
@@ -451,6 +465,17 @@ async function main() {
     console.log(`  Temps moyen par message : ${moyenne(L.map((l) => Number(l.temps_total_s))).toFixed(1)} s ` +
                 `(dont réponse du chat : ${moyenne(L.map((l) => Number(l.temps_chat_s))).toFixed(1)} s)`);
     console.log(`  Taille moyenne du prompt: ${Math.round(moyenne(L.map((l) => l.tokens_prompt)))} tokens`);
+
+    // Détail pour les 4 langues du mode hors ligne
+    for (const lg of ["Anglais", "Français", "Espagnol", "Allemand"]) {
+      const LL = L.filter((l) => l.langue === lg);
+      if (!LL.length) continue;
+      const af = LL.filter((l) => l.faute_attendue === "oui");
+      const sf = LL.filter((l) => l.faute_attendue === "non");
+      console.log(`    ${lg.padEnd(9)}: fautes ${af.filter((l) => l.correction_donnee === "oui").length}/${af.length}, ` +
+                  `fausses alertes ${sf.filter((l) => l.correction_donnee === "oui").length}/${sf.length}, ` +
+                  `suggestions ${pct(LL.filter((l) => l.suggestions_ok === "oui").length, LL.length)}`);
+    }
 
     if (CLE_OPENAI) {
       const notes = (champ) => L.map((l) => l[champ]).filter((v) => typeof v === "number");

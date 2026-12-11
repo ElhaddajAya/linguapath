@@ -406,8 +406,7 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
         `${scenario.systemPrompt}
 
 You play this character in a role-play with a ${langueEN} learner (level ${niveau}).
-The learner's role (written in French): "${scenario.description}"
-Rules:
+${scenario.description ? `The learner's role (written in French): "${scenario.description}"\n` : ''}Rules:
 - Answer ONLY as your character, in ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}. Never speak as the learner and never repeat the learner's message.
 - Level ${niveau}: ${niveauInstructions[niveau] || niveauInstructions['A1']}
 - Read the learner's last message carefully and use what they said. Never ask again for information they already gave.
