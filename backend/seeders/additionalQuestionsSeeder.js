@@ -196,8 +196,8 @@ const questionsSupplementaires = [
 
     {
         langue: 'Français', niveau: 'A1',
-        question: "Que signifie 'bibliothèque' en anglais ?",
-        options: ['bookshop', 'library', 'book', 'reading room'],
+        question: "Quel mot va avec « pomme » ?",
+        options: ['le', 'la', 'les', 'un'],
         reponseCorrecte: 1
     },
 

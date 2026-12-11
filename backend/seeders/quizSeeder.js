@@ -1134,29 +1134,31 @@ const questions = [
     // ════════════════════════════════════════════════════
 
     // ── A1 ──
+    // Questions écrites seulement en français (comme un test de FLE) :
+    // l'apprenant de français ne doit pas trouver la réponse dans la question.
     {
         langue: 'Français', niveau: 'A1',
-        question: 'Que signifie "How are you?" en français ?',
-        options: ['Comment tu t\'appelles ?', 'Comment vas-tu ?', 'D\'où viens-tu ?', 'Quel âge as-tu ?'],
+        question: 'Complète : « Je ___ un café, s\'il vous plaît. »',
+        options: ['veut', 'veux', 'voulons', 'vouloir'],
         reponseCorrecte: 1
     },
     {
         langue: 'Français', niveau: 'A1',
-        question: 'Laquelle de ces phrases est correcte pour dire "Je veux du café" ?',
-        options: ['Je vouloir du café.', 'Je veux du café.', 'Je veut du café.', 'Je veux le café.'],
+        question: 'Complète : « Nous ___ à Rabat. »',
+        options: ['habite', 'habitons', 'habitez', 'habitent'],
         reponseCorrecte: 1
     },
     {
         langue: 'Français', niveau: 'A1',
-        question: 'Que signifie "s\'il vous plaît" ?',
-        options: ['Merci', 'Excusez-moi', 'Please / S\'il te plaît', 'De rien'],
+        question: 'Le matin, pour saluer quelqu\'un, on dit :',
+        options: ['Bonsoir', 'Bonne nuit', 'Bonjour', 'Au revoir'],
         reponseCorrecte: 2
     },
     {
         langue: 'Français', niveau: 'A1',
-        question: 'Comment dit-on "J\'habite à Paris" ?',
-        options: ['J\'ai Paris.', 'Je suis à Paris.', 'J\'habite à Paris.', 'Je reste Paris.'],
-        reponseCorrecte: 2
+        question: 'Quel est le pluriel de « un livre » ?',
+        options: ['des livre', 'des livres', 'les livre', 'un livres'],
+        reponseCorrecte: 1
     },
 
     // ── A2 ──
