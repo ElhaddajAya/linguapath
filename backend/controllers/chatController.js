@@ -17,13 +17,14 @@ const LANGUES_EN = {
 }
 
 // ── Longueur et vocabulaire selon le niveau CECRL (version courte) ──
-const niveauInstructions = {
-    'A1': 'very short sentences (3-6 words), basic everyday words, present tense only. Max 15 words in total.',
-    'A2': 'short simple sentences (max 10 words), everyday words, simple past and near future. Max 25 words in total.',
-    'B1': 'clear natural sentences, common vocabulary, no rare or technical words. Max 40 words in total.',
-    'B2': 'natural varied sentences, rich but common vocabulary, no rare jargon. Max 50 words in total.',
-    'C1': 'fluent natural language, precise vocabulary. Max 60 words in total.',
-    'C2': 'native-like language, no restriction. Max 70 words in total.',
+const LIMITES_NIVEAU = {
+    // mots = longueur maximale de la réplique (vérifiée aussi par le code)
+    'A1': { mots: 12, phrases: 2, style: 'very short and simple sentences, basic everyday words, present tense only' },
+    'A2': { mots: 20, phrases: 2, style: 'short simple sentences, everyday words, simple past and near future' },
+    'B1': { mots: 30, phrases: 3, style: 'clear sentences, common vocabulary, no rare words' },
+    'B2': { mots: 35, phrases: 3, style: 'natural sentences, common vocabulary, no jargon' },
+    'C1': { mots: 45, phrases: 4, style: 'fluent natural language' },
+    'C2': { mots: 50, phrases: 4, style: 'natural native-like language' },
 }
 
 // ── Règles pour la romanisation (langues non latines, surtout pour le mode en ligne) ──
@@ -403,61 +404,158 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"...
     return filtrerCorrections(toutes, message).map(e => corrigerExplication(e, scenario.langue))
 }
 
+// ── Petits outils pour comparer des textes (protections dans le code) ──
+// Mots d'un texte, en minuscules (sans les lignes 💡)
+function motsDe(texte)
+{
+    return new Set((texte || '').toLowerCase().replace(/💡[^\n]*\n?/g, '').match(/\p{L}+/gu) || [])
+}
+
+// Ressemblance entre 2 textes : part des mots en commun (0 = rien en commun, 1 = mêmes mots)
+function ressemblance(a, b)
+{
+    const A = motsDe(a), B = motsDe(b)
+    if (!A.size || !B.size) return 0
+    const communs = [...A].filter(m => B.has(m)).length
+    return communs / Math.min(A.size, B.size)
+}
+
+// Couper un texte en phrases (marche aussi avec 。？！)
+function decouperPhrases(texte)
+{
+    return (texte || '').match(/[^.!?。？！]+[.!?。？！]*/g)?.map(p => p.trim()).filter(Boolean) || []
+}
+
+// Dernière question d'une réplique ("... ?")
+function derniereQuestion(texte)
+{
+    const questions = decouperPhrases((texte || '').replace(/💡[^\n]*\n?/g, '')).filter(p => /[?？]$/.test(p))
+    return questions.at(-1) || ''
+}
+
+// ── Protection 1 : la réplique ne doit pas dépasser la longueur du niveau ──
+// Le prompt demande déjà la bonne longueur. Le code coupe seulement si la réplique est
+// nettement trop longue (plus de 1,5 fois la limite), pour ne pas enlever une info utile (ex : le prix).
+// On garde alors les premières phrases + la question de la fin.
+function raccourcir(reponse, niveau)
+{
+    const limite = LIMITES_NIVEAU[niveau] || LIMITES_NIVEAU['A1']
+    const maxMots = Math.round(limite.mots * 1.5)
+    const nbMots = t => (t.match(/\p{L}+/gu) || []).length
+    if (nbMots(reponse) <= maxMots) return reponse
+
+    const phrases = decouperPhrases(reponse)
+    const question = phrases.filter(p => /[?？]$/.test(p)).at(-1)
+    const gardees = []
+    for (const p of phrases)
+    {
+        if (p === question) continue
+        // on garde au moins une phrase, puis on s'arrête avant de dépasser la limite
+        if (gardees.length && nbMots([...gardees, p, question || ''].join(' ')) > maxMots) break
+        gardees.push(p)
+        if (gardees.length >= limite.phrases - (question ? 1 : 0)) break
+    }
+    if (question) gardees.push(question)
+    return gardees.join(' ')
+}
+
+// ── Protection 2 : enlever les suggestions en double ──
+// (deux suggestions qui disent la même chose, ou une phrase que l'apprenant a déjà dite)
+function nettoyerSuggestions(suggestions, dejaDit)
+{
+    const gardees = []
+    for (const sg of (suggestions || []))
+    {
+        if (!sg || typeof sg !== 'string') continue
+        if (gardees.some(g => ressemblance(g, sg) >= 0.8)) continue
+        if (dejaDit.some(d => ressemblance(d, sg) >= 0.8)) continue
+        gardees.push(sg.trim())
+    }
+    return gardees.slice(0, 3)
+}
+
 // ── Appel 2 : la réplique du personnage + 3 suggestions ─────────
+// Prompt court et toujours dans le même ordre : RÔLE → ÉTAPES → RÈGLES → SUGGESTIONS → EXEMPLE → FORMAT.
+// Un petit modèle suit mieux quelques règles claires et un exemple qu'une longue liste de règles.
+function construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite)
+{
+    const limite = LIMITES_NIVEAU[niveau] || LIMITES_NIVEAU['A1']
+    // version locale si elle existe, sinon le prompt d'origine du scénario
+    const role = scenario.promptLocal || scenario.systemPrompt
+    const etapes = Array.isArray(scenario.etapes) ? scenario.etapes : []
+
+    return `### ROLE
+${role}
+You talk with a ${langueEN} learner (level ${niveau}). The learner's role (in French): "${scenario.description}"
+${etapes.length ? `
+### STEPS OF THE SCENE
+${etapes.map((e, i) => `${i + 1}. ${e}`).join('\n')}
+Read the conversation, find the first step that is not done yet, and do only that step.
+` : ''}
+### RULES
+1. Speak only ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}, as your character, with correct punctuation and accents. Never correct the learner.
+2. Use what the learner just said. Never ask again for something they already told you. If they ask a question, answer it first.
+3. Level ${niveau}: ${limite.style}. Maximum ${limite.phrases} sentences and ${limite.mots} words.
+4. End with ONE short question that leads to the next step (except when you say goodbye).
+5. If the learner goes off topic, say so kindly in one sentence and go back to the scene.
+${questionInterdite ? `You already asked "${questionInterdite}". Do NOT ask it again: go to the next step.\n` : ''}
+### SUGGESTIONS
+3 short sentences that the LEARNER could say to answer you (the learner speaks, not you), in ${langueEN}, level ${niveau}, 3 different ideas, never something the learner already said.
+
+### EXAMPLE (a waiter, level A2 — in English only to show the format; you speak ${langueEN})
+Learner: "I want the chicken, please."
+{"reponse":"Good choice! What would you like to drink?","suggestions":["A glass of water, please.","An orange juice, please.","Nothing, thank you."]}
+
+### FORMAT
+Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
+}
+
 async function repondreEnPersonnage(message, historique, scenario, niveau, langueEN, estLangueNonLatine)
 {
-    const systemPrompt =
-        `${scenario.systemPrompt}
-
-You play this character in a role-play with a ${langueEN} learner (level ${niveau}).
-${scenario.description ? `The learner's role (written in French): "${scenario.description}"\n` : ''}Rules:
-- Answer ONLY as your character, in ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}. Never speak as the learner and never repeat the learner's message.
-- Level ${niveau}: ${niveauInstructions[niveau] || niveauInstructions['A1']}
-- Read the learner's last message carefully and use what they said. Never ask again for information they already gave.
-- Move the scene forward (next step of the situation). Do not just repeat or sum up what the learner said.
-- If the learner asks a question, answer it first with a real answer (e.g. recommend something), then you can ask your question.
-- Follow exactly what the learner asks for (product, quantity...). Do not turn their request into something else, and do not repeat their request back as a question.
-- Write with the correct punctuation and accents of ${langueEN} (e.g. Spanish "¿...?" and "¡...!").
-- Keep it short (1 to 3 sentences). Always end with ONE short question that moves the scene on (what else, how many, the price, paying...), so the learner knows what to answer. Only one question per reply.
-- Do not correct the learner's mistakes (another tool does it).
-- If the learner goes off topic, kindly bring the conversation back to the scene.
-- "suggestions" = 3 short sentences (5 to 10 words, level ${niveau}, in ${langueEN}) that the LEARNER could say to answer YOUR reply.
-  The learner is NOT you: write them as the learner, about the learner ("I...", "My..."). No contradiction with what the learner already said.
-  Example in a doctor scene: the doctor asks "Have you had any fever?"
-  Good suggestions (the patient answers): "Yes, I have a mild fever." / "No, I don't have a fever." / "I'm not sure, I feel hot."
-  Bad suggestions (the doctor speaks): "Have you noticed any nausea?" / "I will prescribe paracetamol."
-  Same in a shop: the seller asks "What would you like?" → good: "Two apples, please." / bad: "How many apples do you want?" 
-Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
-
-    // On enlève les lignes "💡 Correction" de l'historique,
-    // sinon le modèle a tendance à les recopier dans ses répliques
-    const historiqueSansCorrections = (historique || []).map(m => ({
+    // On enlève les lignes "💡 Correction" de l'historique (sinon le modèle les recopie)
+    // et on garde seulement les 6 derniers messages : un petit modèle se perd dans un long historique
+    const historiqueCourt = (historique || []).map(m => ({
         ...m,
         contenu: m.role === 'user'
             ? m.contenu
             : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
-    }))
+    })).slice(-6)
 
-    const brut = await envoyerMessage(
-        systemPrompt,
-        historiqueSansCorrections,
-        message,
-        0.7,                  // température moyenne → réponses naturelles mais pas folles
-        'gpt-4o-mini',
-        { format: SCHEMA_REPONSE, maxTokens: 300 }
-    )
+    // Question posée au tour d'avant (pour repérer une boucle)
+    const repliquePrecedente = [...historiqueCourt].reverse().find(m => m.role === 'assistant')?.contenu || ''
+    const questionAvant = derniereQuestion(repliquePrecedente)
 
-    const json = lireJSON(brut)
-    if (json?.reponse)
+    // Un appel au modèle → { reponse, suggestions } ou null si le JSON est illisible
+    const appeler = async (questionInterdite) =>
     {
-        return {
-            reponse: json.reponse.trim(),
-            suggestions: Array.isArray(json.suggestions) ? json.suggestions.slice(0, 3) : [],
-        }
+        const brut = await envoyerMessage(
+            construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite),
+            historiqueCourt,
+            message,
+            0.6,                  // température moyenne → naturel, mais moins d'inventions
+            'gpt-4o-mini',
+            { format: SCHEMA_REPONSE, maxTokens: 300 }
+        )
+        const json = lireJSON(brut)
+        return json?.reponse ? json : { reponse: (brut || '').replace(/```json|```/g, '').trim(), suggestions: [] }
     }
 
-    // JSON illisible (rare avec "format") → on garde le texte brut comme réponse
-    return { reponse: (brut || '').replace(/```json|```/g, '').trim(), suggestions: [] }
+    let resultat = await appeler(null)
+
+    // Protection 3 : le personnage repose la même question qu'au tour d'avant → on régénère UNE fois
+    if (questionAvant && ressemblance(questionAvant, derniereQuestion(resultat.reponse)) >= 0.8)
+    {
+        console.log('[chat] question répétée → nouvelle réponse')
+        resultat = await appeler(questionAvant)
+    }
+
+    // Ce que l'apprenant a déjà dit (pour enlever les suggestions qui le répètent)
+    const dejaDit = (historique || []).filter(m => m.role === 'user').map(m => m.contenu).concat(message)
+
+    return {
+        reponse: raccourcir(resultat.reponse.trim(), niveau),
+        suggestions: nettoyerSuggestions(Array.isArray(resultat.suggestions) ? resultat.suggestions : [], dejaDit),
+    }
 }
 
 // ── POST /api/chat/message ──
@@ -520,4 +618,4 @@ const envoyerMessageChat = async (req, res) =>
     }
 }
 
-module.exports = { envoyerMessageChat, filtrerCorrections, chercherFautesFrequentes, corrigerExplication }
+module.exports = { envoyerMessageChat, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }
