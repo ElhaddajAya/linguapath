@@ -126,7 +126,7 @@ const FAUTES_FREQUENTES = {
     },
     'Français': {
         explication: 'accent manquant',
-        mots: { tres: 'très', deja: 'déjà', voila: 'voilà', apres: 'après', etre: 'être', francais: 'français', garcon: 'garçon', bientot: 'bientôt', hopital: 'hôpital' },
+        mots: { premiere: 'première', derniere: 'dernière', deuxieme: 'deuxième', troisieme: 'troisième', ecole: 'école', etudiant: 'étudiant', etudiante: 'étudiante', telephone: 'téléphone', numero: 'numéro', tres: 'très', deja: 'déjà', voila: 'voilà', apres: 'après', etre: 'être', francais: 'français', garcon: 'garçon', bientot: 'bientôt', hopital: 'hôpital' },
     },
     'Allemand': {
         explication: 'Umlaut manquant',
@@ -570,7 +570,7 @@ A step is done only when the learner answered it. If the learner did not answer 
 If all the steps are done (you already said goodbye), just say goodbye again in a few words: never start the scene again.
 ` : ''}
 ### RULES
-1. Speak only ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}, as your character, with correct punctuation and accents. Never correct the learner.
+1. Speak only ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}, as your character, with correct punctuation and accents. Never correct the learner. Never speak as the learner (you give the information, the learner asks for it).
 2. Use what the learner just said. Never ask again for something they already told you. If they ask a question, answer it first. Stay consistent with what you already said (prices, times...).
 3. Level ${niveau}: ${limite.style}. Maximum ${limite.phrases} sentences and ${limite.mots} words.
 4. End with ONE short question that leads to the next step (except when you say goodbye).
@@ -626,17 +626,17 @@ Reply only in JSON: {"learner_answers":["...","...","..."]}`
 async function repondreEnPersonnage(message, historique, scenario, niveau, langueEN, estLangueNonLatine)
 {
     // On enlève les lignes "💡 Correction" de l'historique (sinon le modèle les recopie)
-    // et dans une longue conversation, on garde le DÉBUT (4 messages, là où on fixe souvent
-    // les infos importantes : destination, heure de visite...) + les 14 derniers messages.
-    // (avec seulement les derniers messages, il oubliait ce qui avait été décidé au début)
+    // On garde toute la conversation jusqu'à 30 messages (≈ 1 200 tokens : ça tient largement
+    // dans la mémoire du modèle, num_ctx 4096). Au-delà : le DÉBUT (4 messages) + les 26 derniers.
+    // (avec moins de messages, il oubliait ce qui avait été décidé : heure de visite, destination...)
     const historiqueNettoye = (historique || []).map(m => ({
         ...m,
         contenu: m.role === 'user'
             ? m.contenu
             : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
     }))
-    const historiqueCourt = historiqueNettoye.length > 18
-        ? [...historiqueNettoye.slice(0, 4), ...historiqueNettoye.slice(-14)]
+    const historiqueCourt = historiqueNettoye.length > 30
+        ? [...historiqueNettoye.slice(0, 4), ...historiqueNettoye.slice(-26)]
         : historiqueNettoye
 
     // Question posée au tour d'avant (pour repérer une boucle)
