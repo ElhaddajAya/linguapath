@@ -20,7 +20,7 @@ const ETAPES_MEDECIN = [
     'Ask how strong the pain or problem is.',
     'Ask about other symptoms.',
     'Ask if they take medicine or have allergies.',
-    'Give a simple diagnosis and a simple treatment.',
+    'Give a simple diagnosis and a simple treatment, then ask if they have any questions.',
     'Answer their last questions and say goodbye.',
 ]
 

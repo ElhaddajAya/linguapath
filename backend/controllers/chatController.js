@@ -626,14 +626,18 @@ Reply only in JSON: {"learner_answers":["...","...","..."]}`
 async function repondreEnPersonnage(message, historique, scenario, niveau, langueEN, estLangueNonLatine)
 {
     // On enlève les lignes "💡 Correction" de l'historique (sinon le modèle les recopie)
-    // et on garde les 12 derniers messages (assez pour se souvenir de toute une scène A1-B1,
-    // pas trop pour un petit modèle ; avec 6, il oubliait la destination et recommençait après l'au revoir)
-    const historiqueCourt = (historique || []).map(m => ({
+    // et dans une longue conversation, on garde le DÉBUT (4 messages, là où on fixe souvent
+    // les infos importantes : destination, heure de visite...) + les 14 derniers messages.
+    // (avec seulement les derniers messages, il oubliait ce qui avait été décidé au début)
+    const historiqueNettoye = (historique || []).map(m => ({
         ...m,
         contenu: m.role === 'user'
             ? m.contenu
             : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
-    })).slice(-12)
+    }))
+    const historiqueCourt = historiqueNettoye.length > 18
+        ? [...historiqueNettoye.slice(0, 4), ...historiqueNettoye.slice(-14)]
+        : historiqueNettoye
 
     // Question posée au tour d'avant (pour repérer une boucle)
     const repliquePrecedente = [...historiqueCourt].reverse().find(m => m.role === 'assistant')?.contenu || ''
