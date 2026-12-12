@@ -90,21 +90,21 @@ const reglesSaisie = {
 const EXEMPLES_CORRECTION = {
     'Anglais': `"I want a coffee, please." → {"erreurs":[]}
 "yeah it's about a 7 tho" → {"erreurs":[]}
-"i have a quesition. She go home." → {"erreurs":[{"faux":"i","correct":"I","explication":"« I » prend toujours une majuscule"},{"faux":"quesition","correct":"question","explication":"orthographe"},{"faux":"She go","correct":"She goes","explication":"verbe : 3e personne"}]}`,
+"i have a quesition. She go home." → {"erreurs":[{"faux":"i","correct":"I","type":"majuscule"},{"faux":"quesition","correct":"question","type":"orthographe"},{"faux":"She go","correct":"She goes","type":"verbe"}]}`,
 
     'Espagnol': `"Quiero una paella, por favor." → {"erreurs":[]}
-"Si, me gusta." → {"erreurs":[{"faux":"Si","correct":"Sí","explication":"accent manquant (sí = oui)"}]}
-"Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","explication":"verbe : 1re personne (yo)"},{"faux":"mazanas","correct":"manzanas","explication":"orthographe"},{"faux":"Tambien","correct":"También","explication":"accent manquant"}]}`,
+"Si, me gusta." → {"erreurs":[{"faux":"Si","correct":"Sí","type":"accent"}]}
+"Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","type":"verbe"},{"faux":"mazanas","correct":"manzanas","type":"orthographe"},{"faux":"Tambien","correct":"También","type":"accent"}]}`,
 
     'Français': `"Je voudrais un café, s'il vous plaît." → {"erreurs":[]}
 "On peut payer par carte ? Il est quelle heure ?" → {"erreurs":[]}
 "Je prendrais une soupe. Vous habitez où ?" → {"erreurs":[]}
-"Ils mange au restaurant. C'est tres bon." → {"erreurs":[{"faux":"Ils mange","correct":"Ils mangent","explication":"verbe : accord avec « ils »"},{"faux":"tres","correct":"très","explication":"accent manquant"}]}
-"J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","explication":"accent manquant (à)"},{"faux":"deux jour","correct":"deux jours","explication":"pluriel"}]}`,
+"Ils mange au restaurant. C'est tres bon." → {"erreurs":[{"faux":"Ils mange","correct":"Ils mangent","type":"verbe"},{"faux":"tres","correct":"très","type":"accent"}]}
+"J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","type":"accent"},{"faux":"deux jour","correct":"deux jours","type":"accord"}]}`,
 
     'Allemand': `"Ich möchte einen Kaffee, bitte." → {"erreurs":[]}
-"Ich habe einen hund. Das ist fur mich." → {"erreurs":[{"faux":"hund","correct":"Hund","explication":"les noms prennent une majuscule"},{"faux":"fur","correct":"für","explication":"Umlaut manquant"}]}
-"Ich gehen nach Hause." → {"erreurs":[{"faux":"Ich gehen","correct":"Ich gehe","explication":"verbe : 1re personne (ich)"}]}`,
+"Ich habe einen hund. Das ist fur mich." → {"erreurs":[{"faux":"hund","correct":"Hund","type":"majuscule"},{"faux":"fur","correct":"für","type":"accent"}]}
+"Ich gehen nach Hause." → {"erreurs":[{"faux":"Ich gehen","correct":"Ich gehe","type":"verbe"}]}`,
 }
 
 // ── Fautes très fréquentes, vérifiées directement dans le code ──
@@ -195,6 +195,19 @@ function corrigerExplication(e, langue)
     return e
 }
 
+// ── Explication affichée pour chaque type de faute (toujours en français) ──
+// Avant, le modèle écrivait l'explication lui-même et la mettait souvent dans la langue du scénario.
+const LIBELLES_TYPE = {
+    orthographe: 'orthographe',
+    accent: 'accent manquant',
+    majuscule: 'majuscule',
+    verbe: 'verbe (conjugaison)',
+    temps: 'temps du verbe',
+    accord: 'accord (genre / nombre)',
+    mot: 'mot manquant ou en trop',
+    ordre: 'ordre des mots',
+}
+
 // ── Schémas JSON : on oblige le modèle à répondre exactement dans ce format ──
 const SCHEMA_CORRECTION = {
     type: 'object',
@@ -206,9 +219,10 @@ const SCHEMA_CORRECTION = {
                 properties: {
                     faux: { type: 'string' },
                     correct: { type: 'string' },
-                    explication: { type: 'string' },
+                    // le modèle choisit le type dans cette liste ; c'est le code qui écrit l'explication en français
+                    type: { type: 'string', enum: ['orthographe', 'accent', 'majuscule', 'verbe', 'temps', 'accord', 'mot', 'ordre', 'style'] },
                 },
-                required: ['faux', 'correct', 'explication'],
+                required: ['faux', 'correct', 'type'],
             },
         },
     },
@@ -368,7 +382,7 @@ async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine, 
     // Exemples de la langue du scénario (ou exemples simples pour les langues en ligne seulement)
     const exemples = EXEMPLES_CORRECTION[scenario.langue]
         || `"I want a coffee, please." → {"erreurs":[]}
-"She go to school." → {"erreurs":[{"faux":"She go","correct":"She goes","explication":"verb: third person"}]}`
+"She go to school." → {"erreurs":[{"faux":"She go","correct":"She goes","type":"verbe"}]}`
 
     const systemPrompt =
         `You are a strict ${langueEN} teacher. Find ALL the real mistakes in the learner's message. Check every word, one by one.
@@ -382,9 +396,9 @@ If the message has no real mistake, return an empty list.
 Examples:
 ${exemples}
 For each mistake: "faux" = the wrong words exactly as the learner wrote them, "correct" = the fixed words,
-"explication" = a short reason (max 6 words) written in FRENCH, that says what really changed (orthographe, accent, verbe...).
+"type" = the kind of mistake: orthographe, accent, majuscule, verbe (wrong form or person), temps (wrong tense), accord (gender or number), mot (missing or extra word), ordre (word order), style (not a real mistake).
 ${estLangueNonLatine ? `The learner may write in romanization (Latin letters). Never convert it to the native script. Only fix real sound or grammar mistakes.\n${reglesSaisie[scenario.langue] || ''}` : ''}
-Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"..."}]}`
+Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","type":"..."}]}`
 
     // La dernière réplique du personnage aide le modèle à comprendre la phrase
     // (ex : le vendeur demande "¿Qué quiere?" et l'apprenant répond "Quieres..." au lieu de "Quiero...")
@@ -403,7 +417,10 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"...
             'gpt-4o-mini',
             { format: SCHEMA_CORRECTION, maxTokens: 300 }
         )
-        erreursModele = lireJSON(brut)?.erreurs || []
+        const brutes = lireJSON(brut)?.erreurs
+        erreursModele = (Array.isArray(brutes) ? brutes : [])
+            .filter(e => e && e.type !== 'style')          // "style" = pas une vraie faute
+            .map(e => ({ ...e, explication: LIBELLES_TYPE[e.type] || e.explication || 'faute' }))
     } catch (err)
     {
         // Si l'appel échoue, on continue quand même (les fautes fréquentes sont toujours vérifiées)
@@ -482,6 +499,8 @@ function nettoyerSuggestions(suggestions, dejaDit, repliquePersonnage = '')
         // une question qui ressemble à celle du personnage = le modèle a écrit à la place du personnage
         // (ex : il demande "Wann fahren Sie?" et propose "Morgen fahren Sie?")
         if (/[?？]\s*$/.test(sg) && ressemblance(sg, repliquePersonnage) >= 0.6) continue
+        // une phrase qui reprend presque la réplique du personnage = le modèle parle encore à sa place
+        if (ressemblance(sg, repliquePersonnage) >= 0.8) continue
         if (gardees.some(g => ressemblance(g, sg) >= 0.8)) continue
         if (dejaDit.some(d => ressemblance(d, sg) >= 0.8)) continue
         gardees.push(sg.trim())
@@ -517,6 +536,7 @@ If all the steps are done (you already said goodbye), just say goodbye again in 
 ${questionInterdite ? `You already asked "${questionInterdite}". Do NOT ask it again: go to the next step.\n` : ''}
 ### LEARNER ANSWERS
 "learner_answers" = 3 short answers that the LEARNER could say to YOU (the learner speaks, not you): they answer your question, in ${langueEN}, level ${niveau}, 3 different ideas, never something the learner already said. Never copy your own question.
+If your reply has no question (for example you answered the learner or said goodbye), give 3 things the learner could say next: thank you, a new question, or goodbye.
 
 ### EXAMPLE (a waiter, level A2 — in English only to show the format; you speak ${langueEN})
 Learner: "I want the chicken, please."

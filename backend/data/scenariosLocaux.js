@@ -167,7 +167,7 @@ const scenariosLocaux = [
     // ════════ ALLEMAND ════════
     {
         langue: 'Allemand', titre: 'Acheter des billets de train', horsLigne: true,
-        promptLocal: 'You are a ticket seller at Berlin central station. One-way prices in second class: Munich 90 euros, Frankfurt 85 euros, Hamburg 50 euros, Cologne 80 euros. First class costs 60 euros more. A return ticket costs double. Trains leave every hour.',
+        promptLocal: 'You are a ticket seller at Berlin central station. Prices in second class (one way / return): Munich 90 / 180 euros, Frankfurt 85 / 170 euros, Hamburg 50 / 100 euros, Cologne 80 / 160 euros. First class: 60 euros more. Trains leave every hour. Travel time: Hamburg 2 hours, Frankfurt 4 hours, Cologne 4 hours, Munich 4 hours 30.',
         etapes: [
             'Greet the traveller and ask where they want to go.',
             'Ask the day and the time.',
