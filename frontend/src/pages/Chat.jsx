@@ -8,7 +8,8 @@ import {
   Mic,
   ArrowRight,
 } from "lucide-react";
-import api from "../services/api";
+// api = axios (requêtes normales) / envoyerMessageStream = réponse mot par mot (SCRUM-14)
+import api, { envoyerMessageStream } from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
 // J'importe le mode hors ligne pour savoir si je dois désactiver le micro
 import { OFFLINE_MODE } from "../config";
@@ -301,6 +302,8 @@ export default function Chat() {
 
   const [suggestionsData, setSuggestionsData] = useState([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+  // true dès que la bulle du personnage commence à s'écrire (pour cacher les "•••")
+  const [bulleEnCours, setBulleEnCours] = useState(false);
 
   const [microState, setMicroState] = useState("idle");
   const recognitionRef = useRef(null);
@@ -379,7 +382,7 @@ export default function Chat() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [historique]);
 
-    useEffect(() => {
+  useEffect(() => {
     // En mode hors ligne, je ne prépare pas la saisie vocale
     // car la reconnaissance vocale de Chrome envoie la voix aux serveurs de Google (besoin d'internet)
     if (OFFLINE_MODE) return;
@@ -428,6 +431,7 @@ export default function Chat() {
     }
   };
 
+  // ── Envoi d'un message de l'apprenant (réponse affichée MOT PAR MOT) ──
   const envoyerMessage = async (texte) => {
     const messageUser = (texte || message).trim();
     if (!messageUser || loading) return;
@@ -443,25 +447,62 @@ export default function Chat() {
     setHistorique(nouvelHistorique);
     setLoading(true);
 
-    try {
-      const res = await api.post("/chat/message", {
-        scenarioId,
-        historique: historique,
-        message: messageUser,
-      });
+    // Ce que je reçois petit à petit du serveur
+    let texteRecu = ""; // la réplique du personnage, mot par mot
+    let lignesCorrection = []; // les lignes "💡 Correction" (elles arrivent à part)
+    let bulleAjoutee = false; // est-ce que la bulle du personnage est déjà affichée ?
 
-      setHistorique((prev) => [
-        ...prev,
-        { role: "assistant", contenu: extraireContenu(res.data.reponse) },
-      ]);
-
-      if (res.data.suggestions?.length) {
-        enrichirSuggestions(res.data.suggestions);
+    // Je mets à jour la bulle du personnage avec le texte reçu jusqu'ici
+    const mettreAJourBulle = (contenu) => {
+      if (!bulleAjoutee) {
+        // première fois : j'ajoute une nouvelle bulle (et les "•••" disparaissent)
+        bulleAjoutee = true;
+        setBulleEnCours(true);
+        setHistorique((prev) => [...prev, { role: "assistant", contenu }]);
       } else {
-        // pas de nouvelles suggestions → on enlève les anciennes (elles ne vont plus avec la conversation)
-        setSuggestionsData([]);
+        // ensuite : je remplace la dernière bulle par la version plus longue
+        setHistorique((prev) => [
+          ...prev.slice(0, -1),
+          { role: "assistant", contenu },
+        ]);
       }
+    };
+
+    // Même format qu'avant : les corrections, une ligne vide, puis la réplique
+    const construireContenu = () =>
+      lignesCorrection.length
+        ? `${lignesCorrection.join("\n")}\n\n${texteRecu}`
+        : texteRecu;
+
+    try {
+      await envoyerMessageStream(
+        { scenarioId, historique: historique, message: messageUser },
+        (evenement) => {
+          if (evenement.type === "corrections") {
+            // les fautes trouvées → je les mets en haut de la bulle
+            lignesCorrection = (evenement.data || []).map(
+              (e) =>
+                `💡 Correction : "${e.faux}" → "${e.correct}" — ${e.explication}`,
+            );
+            if (lignesCorrection.length) mettreAJourBulle(construireContenu());
+          } else if (evenement.type === "morceau") {
+            // un nouveau bout de la réplique → je l'ajoute à la suite
+            texteRecu += evenement.texte;
+            mettreAJourBulle(construireContenu());
+          } else if (evenement.type === "suggestions") {
+            // les 3 suggestions → je les traduis et je les affiche (comme avant)
+            if (evenement.data?.length) enrichirSuggestions(evenement.data);
+            else setSuggestionsData([]);
+          } else if (evenement.type === "fin") {
+            // le texte complet et définitif → il remplace ce que j'ai construit
+            mettreAJourBulle(extraireContenu(evenement.reponse));
+          } else if (evenement.type === "erreur") {
+            throw new Error(evenement.message);
+          }
+        },
+      );
     } catch (err) {
+      console.error("Erreur chat :", err.message);
       setHistorique((prev) => [
         ...prev,
         {
@@ -471,6 +512,7 @@ export default function Chat() {
       ]);
     } finally {
       setLoading(false);
+      setBulleEnCours(false);
     }
   };
 
@@ -650,7 +692,8 @@ export default function Chat() {
             />
           ))}
 
-          {loading && (
+          {/* Les "•••" s'affichent seulement tant que le personnage n'a pas commencé à écrire */}
+          {loading && !bulleEnCours && (
             <div className='flex justify-start items-end gap-2'>
               <LinguaPathAvatar />
               <div className='bg-white border border-warm-200 rounded-2xl rounded-bl-sm px-4 py-3'>
@@ -739,16 +782,17 @@ export default function Chat() {
                          focus:ring-2 focus:ring-orange-500/10 transition-all'
             />
 
-                        {/* Bouton micro : affiché seulement en ligne ET si le navigateur gère la reconnaissance vocale */}
-            {!OFFLINE_MODE && (window.SpeechRecognition || window.webkitSpeechRecognition) && (
-              <button
-                onClick={toggleMicro}
-                title={
-                  microState === "listening"
-                    ? t("chat.micStop")
-                    : t("chat.micStart")
-                }
-                className={`px-4 py-3 rounded-xl font-semibold text-sm
+            {/* Bouton micro : affiché seulement en ligne ET si le navigateur gère la reconnaissance vocale */}
+            {!OFFLINE_MODE &&
+              (window.SpeechRecognition || window.webkitSpeechRecognition) && (
+                <button
+                  onClick={toggleMicro}
+                  title={
+                    microState === "listening"
+                      ? t("chat.micStop")
+                      : t("chat.micStart")
+                  }
+                  className={`px-4 py-3 rounded-xl font-semibold text-sm
                             transition-all border
                             ${
                               microState === "listening"
@@ -757,14 +801,14 @@ export default function Chat() {
                                   ? "bg-red-50 border-red-200 text-red-400"
                                   : "bg-warm-50 border-warm-200 text-warm-500 hover:border-orange-300 hover:text-orange-500"
                             }`}
-              >
-                {microState === "listening" ? (
-                  <span className='w-3 h-3 rounded-full bg-red-500 animate-pulse block' />
-                ) : (
-                  <Mic size={18} />
-                )}
-              </button>
-            )}
+                >
+                  {microState === "listening" ? (
+                    <span className='w-3 h-3 rounded-full bg-red-500 animate-pulse block' />
+                  ) : (
+                    <Mic size={18} />
+                  )}
+                </button>
+              )}
 
             <button
               onClick={() => envoyerMessage()}

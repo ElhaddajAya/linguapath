@@ -198,12 +198,25 @@ const envoyerMessage = async (
 }
 
 // ── Version "mot par mot" (streaming), pour l'affichage progressif ──
-// Seulement en local pour l'instant. onMorceau(texte) est appelé à chaque nouveau bout de texte.
+// onMorceau(texte) est appelé à chaque nouveau bout de texte.
 // La fonction renvoie le texte complet à la fin.
 const envoyerMessageStream = async (systemPrompt, historique = [], messageUser, onMorceau, temperature = 1, options = {}) =>
 {
     const messages = construireMessages(systemPrompt, historique, messageUser)
+    const fournisseur = await choisirFournisseur()
+    const debut = Date.now()
 
+    // Mode cloud : pas de mot par mot pour l'instant
+    // → j'envoie toute la réplique d'un coup, comme un seul gros "morceau"
+    if (fournisseur === 'cloud')
+    {
+        const texte = await appelerOpenAI(messages, temperature, 'gpt-4o-mini', options)
+        console.log(`[IA cloud] gpt-4o-mini (stream) → ${((Date.now() - debut) / 1000).toFixed(1)} s`)
+        onMorceau(texte)
+        return texte
+    }
+
+    // Mode local : Ollama envoie le texte petit à petit
     const reponse = await fetch(`${OLLAMA_URL}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -235,7 +248,7 @@ const envoyerMessageStream = async (systemPrompt, historique = [], messageUser, 
 
         reste += decodeur.decode(value, { stream: true })
         const lignes = reste.split('\n')
-        reste = lignes.pop() // la dernière ligne peut être incomplète, on la garde pour après
+        reste = lignes.pop() // la dernière ligne peut être incomplète, je la garde pour après
 
         for (const ligne of lignes)
         {
@@ -249,6 +262,7 @@ const envoyerMessageStream = async (systemPrompt, historique = [], messageUser, 
         }
     }
 
+    console.log(`[IA locale] ${OLLAMA_MODEL} (stream) → ${((Date.now() - debut) / 1000).toFixed(1)} s`)
     return texteComplet
 }
 
