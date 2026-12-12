@@ -425,7 +425,13 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","type":"..."}]}`
         const brutes = lireJSON(brut)?.erreurs
         erreursModele = (Array.isArray(brutes) ? brutes : [])
             .filter(e => e && e.type !== 'style')          // "style" = pas une vraie faute
-            .map(e => ({ ...e, explication: LIBELLES_TYPE[e.type] || e.explication || 'faute' }))
+            .map(e =>
+            {
+                // un seul mot remplacé par un seul mot n'est pas un "mot manquant ou en trop" → orthographe
+                const unMot = t => !/\s/.test((t || '').trim())
+                const type = e.type === 'mot' && unMot(e.faux) && unMot(e.correct) ? 'orthographe' : e.type
+                return { ...e, type, explication: LIBELLES_TYPE[type] || e.explication || 'faute' }
+            })
     } catch (err)
     {
         // Si l'appel échoue, on continue quand même (les fautes fréquentes sont toujours vérifiées)
@@ -518,7 +524,7 @@ function nettoyerSuggestions(suggestions, dejaDit, repliquePersonnage = '')
 // Un petit modèle suit mieux quelques règles claires et un exemple qu'une longue liste de règles.
 // texteSeul = true → version mot par mot : la réplique en texte simple, sans JSON ni suggestions
 // (un JSON ne peut pas s'afficher proprement mot par mot ; les suggestions sont demandées après)
-function construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite, texteSeul = false)
+function construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite, questionsApprenant = [], texteSeul = false)
 {
     const limite = LIMITES_NIVEAU[niveau] || LIMITES_NIVEAU['A1']
     // version locale si elle existe, sinon le prompt d'origine du scénario
@@ -533,6 +539,7 @@ ${etapes.length ? `
 ${etapes.map((e, i) => `${i + 1}. ${e}`).join('\n')}
 The steps are only a guide for you. The learner is free: if they ask something else, change the order or add details, follow them.
 Otherwise, find the first step that is not done yet and do only that step.
+A step is done only when the learner answered it. If the learner did not answer your last question, answer them first, then ask your question again.
 If all the steps are done (you already said goodbye), just say goodbye again in a few words: never start the scene again.
 ` : ''}
 ### RULES
@@ -541,19 +548,27 @@ If all the steps are done (you already said goodbye), just say goodbye again in 
 3. Level ${niveau}: ${limite.style}. Maximum ${limite.phrases} sentences and ${limite.mots} words.
 4. End with ONE short question that leads to the next step (except when you say goodbye).
 5. If the learner goes off topic, say so kindly in one sentence and go back to the scene.
-${questionInterdite ? `You already asked "${questionInterdite}". Do NOT ask it again: go to the next step.\n` : ''}
+${questionInterdite ? `You already asked "${questionInterdite}". Do NOT ask it again: go to the next step.\n` : ''}${questionsApprenant.length ? `
+### THE LEARNER JUST ASKED YOU
+${questionsApprenant.map(q => `"${q}"`).join('\n')}
+Your reply MUST start with a short answer to this.
+` : ''}
 ${texteSeul ? `### EXAMPLE (a waiter, level A2 — in English only to show the format; you speak ${langueEN})
 Learner: "I want the chicken, please."
 Good choice! What would you like to drink?
+Learner: "Thank you."
+You're welcome. Have a nice evening!
 
 ### FORMAT
 Reply with your character's words only, in plain text: no JSON, no quotes, no name or label before the text.` : `### LEARNER ANSWERS
 "learner_answers" = 3 short answers that the LEARNER could say to YOU (the learner speaks, not you): they answer your question, in ${langueEN}, level ${niveau}, 3 different ideas, never something the learner already said. Never copy your own question.
-If your reply has no question (for example you answered the learner or said goodbye), give 3 things the learner could say next: thank you, a new question, or goodbye.
+If your reply has no question, give 3 things the LEARNER could say next (see the second example).
 
 ### EXAMPLE (a waiter, level A2 — in English only to show the format; you speak ${langueEN})
 Learner: "I want the chicken, please."
 {"reponse":"Good choice! What would you like to drink?","learner_answers":["A glass of water, please.","An orange juice, please.","Nothing, thank you."]}
+Learner: "Thank you."
+{"reponse":"You're welcome. Have a nice evening!","learner_answers":["Thank you, goodbye!","Can I have the bill, please?","You too, have a nice evening!"]}
 
 ### FORMAT
 Reply only in JSON: {"reponse":"...","learner_answers":["...","...","..."]}`}`
@@ -597,11 +612,16 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
     const repliquePrecedente = [...historiqueCourt].reverse().find(m => m.role === 'assistant')?.contenu || ''
     const questionAvant = derniereQuestion(repliquePrecedente)
 
+    // Les questions posées par l'apprenant dans son message (ex : "Am Abend. Gibt es ein Restaurant im Zug?")
+    // → on les rappelle au modèle, sinon il répond seulement à la 1re partie du message
+    const estTechnique = message.startsWith('__SUGGESTIONS_ONLY__') || message.startsWith('Begin the scenario now')
+    const questionsApprenant = estTechnique ? [] : decouperPhrases(message).filter(p => /[?？]$/.test(p))
+
     // Un appel au modèle → { reponse, suggestions } ou null si le JSON est illisible
     const appeler = async (questionInterdite) =>
     {
         const brut = await envoyerMessage(
-            construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite),
+            construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite, questionsApprenant),
             historiqueCourt,
             message,
             0.6,                  // température moyenne → naturel, mais moins d'inventions
@@ -654,9 +674,13 @@ async function repondreEnPersonnageStream(message, historique, scenario, niveau,
             : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
     })).slice(-12)
 
+    // Les questions posées par l'apprenant dans son message (même règle que la version normale)
+    const estTechnique = message.startsWith('__SUGGESTIONS_ONLY__') || message.startsWith('Begin the scenario now')
+    const questionsApprenant = estTechnique ? [] : decouperPhrases(message).filter(p => /[?？]$/.test(p))
+
     // 1. La réplique, en texte simple, envoyée mot par mot
     const texte = await envoyerMessageStream(
-        construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, null, true),
+        construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, null, questionsApprenant, true),
         historiqueCourt,
         message,
         onMorceau,
