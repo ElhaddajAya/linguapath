@@ -24,12 +24,12 @@ const LANGUES_EN = {
 // ── Longueur et vocabulaire selon le niveau CECRL (version courte) ──
 const LIMITES_NIVEAU = {
     // mots = longueur maximale de la réplique (vérifiée aussi par le code)
-    'A1': { mots: 12, phrases: 2, style: 'very short and simple sentences, basic everyday words, present tense only' },
-    'A2': { mots: 20, phrases: 2, style: 'short simple sentences, everyday words, simple past and near future' },
-    'B1': { mots: 30, phrases: 3, style: 'clear sentences, common vocabulary, no rare words' },
-    'B2': { mots: 35, phrases: 3, style: 'natural sentences, common vocabulary, no jargon' },
-    'C1': { mots: 45, phrases: 4, style: 'fluent natural language' },
-    'C2': { mots: 50, phrases: 4, style: 'natural native-like language' },
+    'A1': { mots: 12, phrases: 2, motsSuggestion: 6, style: 'very short and simple sentences, basic everyday words, present tense only' },
+    'A2': { mots: 20, phrases: 2, motsSuggestion: 8, style: 'short simple sentences, everyday words, simple past and near future' },
+    'B1': { mots: 30, phrases: 3, motsSuggestion: 10, style: 'clear sentences, common vocabulary, no rare words' },
+    'B2': { mots: 35, phrases: 3, motsSuggestion: 12, style: 'natural sentences, common vocabulary, no jargon' },
+    'C1': { mots: 45, phrases: 4, motsSuggestion: 14, style: 'fluent natural language' },
+    'C2': { mots: 50, phrases: 4, motsSuggestion: 14, style: 'natural native-like language' },
 }
 
 // ── Règles pour la romanisation (langues non latines, surtout pour le mode en ligne) ──
@@ -183,7 +183,8 @@ function corrigerExplication(e, langue)
         return { ...e, explication: '« I » prend toujours une majuscule' }
     }
     const sansAccents = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '')
-    if (e.faux !== e.correct && sansAccents(e.faux) === sansAccents(e.correct) && EXPLICATION_ACCENT[langue])
+    if (e.faux !== e.correct && sansAccents(e.faux).toLowerCase() === sansAccents(e.correct).toLowerCase()
+        && sansAccents(e.correct) !== e.correct && EXPLICATION_ACCENT[langue])
     {
         return { ...e, explication: EXPLICATION_ACCENT[langue] }
     }
@@ -356,6 +357,16 @@ function filtrerCorrections(erreurs, message)
     return (Array.isArray(erreurs) ? erreurs : [])
         .filter(e => e && e.faux && e.correct)
         .filter(e => !changeSeulementLaForme(e.faux, e.correct, message))
+        // une correction qui AJOUTE seulement des mots déjà écrits dans le message = doublon
+        // (ex : "i sneeze" → déjà "i" → "I", puis "sneeze" → "I sneeze")
+        .filter(e =>
+        {
+            const motsFaux = pourChercher(e.faux).split(' ').filter(Boolean)
+            const motsCorrect = pourChercher(e.correct).split(' ').filter(Boolean)
+            if (motsCorrect.length <= motsFaux.length) return true
+            const ajoutes = motsCorrect.filter(m => !motsFaux.includes(m))
+            return !ajoutes.every(m => (' ' + messageCherche + ' ').includes(' ' + m + ' '))
+        })
         // une explication qui parle de style = pas une vraie faute ("'en tout' est moins idiomatique")
         .filter(e => !/idiomati|naturel|natural|style|plus courant|more common|mieux|better|registre|poli|höflich|cortés|cortes|familier|informal|umgangssprach|coloquial/i.test(e.explication || ''))
         .filter(e =>
@@ -499,6 +510,22 @@ function raccourcir(reponse, niveau)
     return gardees.join(' ')
 }
 
+// ── Suggestion trop longue pour le niveau → on garde le début (1re phrase, puis jusqu'à la 1re virgule) ──
+// ex (B2) : "The sneezing is quite severe, happening several times an hour, and I feel..." → "The sneezing is quite severe."
+function raccourcirSuggestion(sg, niveau)
+{
+    const max = (LIMITES_NIVEAU[niveau] || LIMITES_NIVEAU['A1']).motsSuggestion
+    const nbMots = t => (t.match(/\p{L}+/gu) || []).length
+    if (nbMots(sg) <= max) return sg
+    let court = decouperPhrases(sg)[0] || sg
+    if (nbMots(court) > max)
+    {
+        const finQuestion = /[?？]\s*$/.test(court)
+        court = court.split(/[,，;]/)[0].trim().replace(/[.!?。？！]+$/, '') + (finQuestion ? '?' : '.')
+    }
+    return court
+}
+
 // ── Protection 2 : enlever les suggestions en double ──
 // (deux suggestions qui disent la même chose, ou une phrase que l'apprenant a déjà dite)
 function nettoyerSuggestions(suggestions, dejaDit, repliquePersonnage = '')
@@ -561,7 +588,7 @@ You're welcome. Have a nice evening!
 
 ### FORMAT
 Reply with your character's words only, in plain text: no JSON, no quotes, no name or label before the text.` : `### LEARNER ANSWERS
-"learner_answers" = 3 short answers that the LEARNER could say to YOU (the learner speaks, not you): they answer your question, in ${langueEN}, level ${niveau}, 3 different ideas, never something the learner already said. Never copy your own question.
+"learner_answers" = 3 short answers that the LEARNER could say to YOU (the learner speaks, not you): they answer your question, in ${langueEN}, level ${niveau}, maximum ${limite.motsSuggestion} words each, 3 different ideas, never something the learner already said. Never copy your own question.
 If your reply has no question, give 3 things the LEARNER could say next (see the second example).
 
 ### EXAMPLE (a waiter, level A2 — in English only to show the format; you speak ${langueEN})
@@ -581,7 +608,7 @@ async function suggestionsSeules(repliquePersonnage, scenario, niveau, langueEN)
         `You help a ${langueEN} learner (level ${niveau}) in a role-play. The learner's role (in French): "${scenario.description}"
 The other person just said to the learner: "${repliquePersonnage}"
 Write 3 short answers (one sentence each) that the LEARNER could say back. The learner answers, the learner does not ask the same question back.
-In ${langueEN}, level ${niveau}, 3 different ideas.
+In ${langueEN}, level ${niveau}, maximum ${(LIMITES_NIVEAU[niveau] || LIMITES_NIVEAU['A1']).motsSuggestion} words each, 3 different ideas.
 Reply only in JSON: {"learner_answers":["...","...","..."]}`
     try
     {
@@ -645,14 +672,17 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
     // Ce que l'apprenant a déjà dit (pour enlever les suggestions qui le répètent)
     const dejaDit = (historique || []).filter(m => m.role === 'user').map(m => m.contenu).concat(message)
     const reponse = raccourcir(resultat.reponse.trim(), niveau)
-    let suggestions = nettoyerSuggestions(Array.isArray(resultat.suggestions) ? resultat.suggestions : [], dejaDit, reponse)
+    const brutes = (Array.isArray(resultat.suggestions) ? resultat.suggestions : [])
+        .filter(sg => typeof sg === 'string').map(sg => raccourcirSuggestion(sg, niveau))
+    let suggestions = nettoyerSuggestions(brutes, dejaDit, reponse)
 
     // Protection 4 : s'il reste moins de 2 bonnes suggestions, on les redemande avec un prompt
     // qui ne fait QUE ça (une seule tâche, très claire, en se mettant à la place de l'apprenant)
     if (suggestions.length < 2)
     {
         console.log('[chat] suggestions refaites (mauvais rôle ou doublons)')
-        suggestions = nettoyerSuggestions(await suggestionsSeules(reponse, scenario, niveau, langueEN), dejaDit, reponse)
+        const secours = (await suggestionsSeules(reponse, scenario, niveau, langueEN)).map(sg => raccourcirSuggestion(sg, niveau))
+        suggestions = nettoyerSuggestions(secours, dejaDit, reponse)
     }
 
     return { reponse, suggestions }
