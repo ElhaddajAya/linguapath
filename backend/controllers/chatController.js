@@ -90,11 +90,11 @@ const reglesSaisie = {
 const EXEMPLES_CORRECTION = {
     'Anglais': `"I want a coffee, please." → {"erreurs":[]}
 "yeah it's about a 7 tho" → {"erreurs":[]}
-"i have a quesition. She go home." → {"erreurs":[{"faux":"i","correct":"I","explication":"\"I\" is always a capital letter"},{"faux":"quesition","correct":"question","explication":"spelling"},{"faux":"She go","correct":"She goes","explication":"verb: third person"}]}`,
+"i have a quesition. She go home." → {"erreurs":[{"faux":"i","correct":"I","explication":"« I » prend toujours une majuscule"},{"faux":"quesition","correct":"question","explication":"orthographe"},{"faux":"She go","correct":"She goes","explication":"verbe : 3e personne"}]}`,
 
     'Espagnol': `"Quiero una paella, por favor." → {"erreurs":[]}
-"Si, me gusta." → {"erreurs":[{"faux":"Si","correct":"Sí","explication":"falta la tilde (sí = oui)"}]}
-"Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","explication":"verbo: primera persona (yo)"},{"faux":"mazanas","correct":"manzanas","explication":"ortografía"},{"faux":"Tambien","correct":"También","explication":"falta la tilde"}]}`,
+"Si, me gusta." → {"erreurs":[{"faux":"Si","correct":"Sí","explication":"accent manquant (sí = oui)"}]}
+"Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","explication":"verbe : 1re personne (yo)"},{"faux":"mazanas","correct":"manzanas","explication":"orthographe"},{"faux":"Tambien","correct":"También","explication":"accent manquant"}]}`,
 
     'Français': `"Je voudrais un café, s'il vous plaît." → {"erreurs":[]}
 "On peut payer par carte ? Il est quelle heure ?" → {"erreurs":[]}
@@ -103,8 +103,8 @@ const EXEMPLES_CORRECTION = {
 "J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","explication":"accent manquant (à)"},{"faux":"deux jour","correct":"deux jours","explication":"pluriel"}]}`,
 
     'Allemand': `"Ich möchte einen Kaffee, bitte." → {"erreurs":[]}
-"Ich habe einen hund. Das ist fur mich." → {"erreurs":[{"faux":"hund","correct":"Hund","explication":"Nomen schreibt man groß"},{"faux":"fur","correct":"für","explication":"Umlaut fehlt"}]}
-"Ich gehen nach Hause." → {"erreurs":[{"faux":"Ich gehen","correct":"Ich gehe","explication":"Verb: erste Person (ich)"}]}`,
+"Ich habe einen hund. Das ist fur mich." → {"erreurs":[{"faux":"hund","correct":"Hund","explication":"les noms prennent une majuscule"},{"faux":"fur","correct":"für","explication":"Umlaut manquant"}]}
+"Ich gehen nach Hause." → {"erreurs":[{"faux":"Ich gehen","correct":"Ich gehe","explication":"verbe : 1re personne (ich)"}]}`,
 }
 
 // ── Fautes très fréquentes, vérifiées directement dans le code ──
@@ -112,11 +112,11 @@ const EXEMPLES_CORRECTION = {
 // ou l'apostrophe, donc pas de risque de fausse correction. (liste courte et sûre)
 const FAUTES_FREQUENTES = {
     'Anglais': {
-        explication: 'apostrophe missing',
+        explication: 'apostrophe manquante',
         mots: { im: "I'm", ive: "I've", dont: "don't", doesnt: "doesn't", didnt: "didn't", isnt: "isn't", havent: "haven't", thats: "that's" },
     },
     'Espagnol': {
-        explication: 'falta la tilde',
+        explication: 'accent manquant',
         mots: { tambien: 'también', aqui: 'aquí', despues: 'después', ademas: 'además', todavia: 'todavía', adios: 'adiós', facil: 'fácil', dificil: 'difícil', rapido: 'rápido' },
     },
     'Français': {
@@ -124,8 +124,8 @@ const FAUTES_FREQUENTES = {
         mots: { tres: 'très', deja: 'déjà', voila: 'voilà', apres: 'après', etre: 'être', francais: 'français', garcon: 'garçon', bientot: 'bientôt', hopital: 'hôpital' },
     },
     'Allemand': {
-        explication: 'Umlaut fehlt',
-        mots: { fur: 'für', uber: 'über', mude: 'müde', fruhstuck: 'Frühstück', naturlich: 'natürlich', zuruck: 'zurück', spater: 'später', ungefahr: 'ungefähr' },
+        explication: 'Umlaut manquant',
+        mots: { munchen: 'München', koln: 'Köln', dusseldorf: 'Düsseldorf', nurnberg: 'Nürnberg', fur: 'für', uber: 'über', mude: 'müde', fruhstuck: 'Frühstück', naturlich: 'natürlich', zuruck: 'zurück', spater: 'später', ungefahr: 'ungefähr' },
     },
 }
 
@@ -138,7 +138,7 @@ function chercherFautesFrequentes(message, langue)
     // Anglais : "i" tout seul en minuscule → "I"
     if (langue === 'Anglais' && /(^|[^\p{L}'])i([^\p{L}']|$)/u.test(message))
     {
-        trouvees.push({ faux: 'i', correct: 'I', explication: '"I" is always a capital letter' })
+        trouvees.push({ faux: 'i', correct: 'I', explication: '« I » prend toujours une majuscule' })
     }
 
     // Espagnol : "si" au début pour dire "oui" ("Si", "Si, quiero...") → "Sí"
@@ -146,7 +146,7 @@ function chercherFautesFrequentes(message, langue)
     const debutSi = message.trim().match(/^(si)\s*([,.!]|$)/i)
     if (langue === 'Espagnol' && debutSi)
     {
-        trouvees.push({ faux: debutSi[1], correct: debutSi[1][0] === 'S' ? 'Sí' : 'sí', explication: 'falta la tilde (sí = oui)' })
+        trouvees.push({ faux: debutSi[1], correct: debutSi[1][0] === 'S' ? 'Sí' : 'sí', explication: 'accent manquant (sí = oui)' })
     }
 
     if (!regles) return trouvees
@@ -166,16 +166,16 @@ function chercherFautesFrequentes(message, langue)
 
 // ── Explication simple quand seul un accent ou une majuscule change ──
 // (le modèle se trompe parfois d'explication, ex : "il manque une tilde" pour "manchedo" → "manchego")
-const EXPLICATION_ACCENT = { 'Anglais': 'missing accent', 'Espagnol': 'falta la tilde', 'Français': 'accent manquant', 'Allemand': 'Umlaut fehlt' }
-const EXPLICATION_ORTHOGRAPHE = { 'Anglais': 'spelling', 'Espagnol': 'ortografía', 'Français': 'orthographe', 'Allemand': 'Rechtschreibung' }
-const EXPLICATION_MAJUSCULE = { 'Espagnol': 'mayúscula', 'Français': 'majuscule', 'Allemand': 'Nomen schreibt man groß' }
+const EXPLICATION_ACCENT = { 'Anglais': 'accent manquant', 'Espagnol': 'accent manquant', 'Français': 'accent manquant', 'Allemand': 'Umlaut manquant' }
+const EXPLICATION_ORTHOGRAPHE = { 'Anglais': 'orthographe', 'Espagnol': 'orthographe', 'Français': 'orthographe', 'Allemand': 'orthographe' }
+const EXPLICATION_MAJUSCULE = { 'Espagnol': 'majuscule', 'Français': 'majuscule', 'Allemand': 'les noms prennent une majuscule' }
 
 function corrigerExplication(e, langue)
 {
     // Anglais : "i" → "I", "i've" → "I've"... la vraie raison n'est pas "début de phrase"
     if (langue === 'Anglais' && /^i\b/.test(e.faux) && /^I\b/.test(e.correct))
     {
-        return { ...e, explication: '"I" is always a capital letter' }
+        return { ...e, explication: '« I » prend toujours une majuscule' }
     }
     const sansAccents = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '')
     if (e.faux !== e.correct && sansAccents(e.faux) === sansAccents(e.correct) && EXPLICATION_ACCENT[langue])
@@ -186,8 +186,9 @@ function corrigerExplication(e, langue)
     {
         return { ...e, explication: EXPLICATION_MAJUSCULE[langue] }
     }
-    // Le modèle parle d'accent alors que ce n'est pas un problème d'accent → on dit juste "orthographe"
-    if (/tilde|acento|accent|umlaut/i.test(e.explication || '') && EXPLICATION_ORTHOGRAPHE[langue])
+    // Le modèle parle d'accent ou de majuscule alors que ce n'est pas ça qui change → on dit juste "orthographe"
+    // (ex : "Halo" → "Hallo" expliqué par "majuscule en début de phrase")
+    if (/tilde|acento|accent|umlaut|majuscul|capital|großschreib|mayúscul/i.test(e.explication || '') && EXPLICATION_ORTHOGRAPHE[langue])
     {
         return { ...e, explication: EXPLICATION_ORTHOGRAPHE[langue] }
     }
@@ -218,10 +219,19 @@ const SCHEMA_REPONSE = {
     type: 'object',
     properties: {
         reponse: { type: 'string' },
-        // exactement 3 suggestions (sinon le modèle renvoie parfois une liste vide)
-        suggestions: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
+        // les suggestions = ce que L'APPRENANT pourrait répondre. Le nom du champ le dit clairement,
+        // car les petits modèles suivent beaucoup le nom des champs. Exactement 3.
+        learner_answers: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
     },
-    required: ['reponse', 'suggestions'],
+    required: ['reponse', 'learner_answers'],
+}
+
+const SCHEMA_SUGGESTIONS = {
+    type: 'object',
+    properties: {
+        learner_answers: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
+    },
+    required: ['learner_answers'],
 }
 
 // ── Lire un JSON même s'il est un peu "sale" (balises ```json, texte autour...) ──
@@ -370,7 +380,7 @@ If the message has no real mistake, return an empty list.
 Examples:
 ${exemples}
 For each mistake: "faux" = the wrong words exactly as the learner wrote them, "correct" = the fixed words,
-"explication" = a short reason (max 6 words) in ${langueEN} that says what really changed (spelling, accent, verb...).
+"explication" = a short reason (max 6 words) written in FRENCH, that says what really changed (orthographe, accent, verbe...).
 ${estLangueNonLatine ? `The learner may write in romanization (Latin letters). Never convert it to the native script. Only fix real sound or grammar mistakes.\n${reglesSaisie[scenario.langue] || ''}` : ''}
 Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"..."}]}`
 
@@ -461,12 +471,15 @@ function raccourcir(reponse, niveau)
 
 // ── Protection 2 : enlever les suggestions en double ──
 // (deux suggestions qui disent la même chose, ou une phrase que l'apprenant a déjà dite)
-function nettoyerSuggestions(suggestions, dejaDit)
+function nettoyerSuggestions(suggestions, dejaDit, repliquePersonnage = '')
 {
     const gardees = []
     for (const sg of (suggestions || []))
     {
         if (!sg || typeof sg !== 'string') continue
+        // une question qui ressemble à celle du personnage = le modèle a écrit à la place du personnage
+        // (ex : il demande "Wann fahren Sie?" et propose "Morgen fahren Sie?")
+        if (/[?？]\s*$/.test(sg) && ressemblance(sg, repliquePersonnage) >= 0.6) continue
         if (gardees.some(g => ressemblance(g, sg) >= 0.8)) continue
         if (dejaDit.some(d => ressemblance(d, sg) >= 0.8)) continue
         gardees.push(sg.trim())
@@ -499,15 +512,37 @@ Read the conversation, find the first step that is not done yet, and do only tha
 4. End with ONE short question that leads to the next step (except when you say goodbye).
 5. If the learner goes off topic, say so kindly in one sentence and go back to the scene.
 ${questionInterdite ? `You already asked "${questionInterdite}". Do NOT ask it again: go to the next step.\n` : ''}
-### SUGGESTIONS
-3 short sentences that the LEARNER could say to answer you (the learner speaks, not you), in ${langueEN}, level ${niveau}, 3 different ideas, never something the learner already said.
+### LEARNER ANSWERS
+"learner_answers" = 3 short answers that the LEARNER could say to YOU (the learner speaks, not you): they answer your question, in ${langueEN}, level ${niveau}, 3 different ideas, never something the learner already said. Never copy your own question.
 
 ### EXAMPLE (a waiter, level A2 — in English only to show the format; you speak ${langueEN})
 Learner: "I want the chicken, please."
-{"reponse":"Good choice! What would you like to drink?","suggestions":["A glass of water, please.","An orange juice, please.","Nothing, thank you."]}
+{"reponse":"Good choice! What would you like to drink?","learner_answers":["A glass of water, please.","An orange juice, please.","Nothing, thank you."]}
 
 ### FORMAT
-Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
+Reply only in JSON: {"reponse":"...","learner_answers":["...","...","..."]}`
+}
+
+// ── Appel de secours : seulement les suggestions, du point de vue de l'apprenant ──
+async function suggestionsSeules(repliquePersonnage, scenario, niveau, langueEN)
+{
+    const systemPrompt =
+        `You help a ${langueEN} learner (level ${niveau}) in a role-play. The learner's role (in French): "${scenario.description}"
+The other person just said to the learner: "${repliquePersonnage}"
+Write 3 short answers (one sentence each) that the LEARNER could say back. The learner answers, the learner does not ask the same question back.
+In ${langueEN}, level ${niveau}, 3 different ideas.
+Reply only in JSON: {"learner_answers":["...","...","..."]}`
+    try
+    {
+        const brut = await envoyerMessage(systemPrompt, [], 'Write the 3 learner answers.', 0.5, 'gpt-4o-mini',
+            { format: SCHEMA_SUGGESTIONS, maxTokens: 120 })
+        const json = lireJSON(brut)
+        return Array.isArray(json?.learner_answers) ? json.learner_answers : []
+    } catch (err)
+    {
+        console.warn('Suggestions impossibles :', err.message)
+        return []
+    }
 }
 
 async function repondreEnPersonnage(message, historique, scenario, niveau, langueEN, estLangueNonLatine)
@@ -537,7 +572,8 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
             { format: SCHEMA_REPONSE, maxTokens: 300 }
         )
         const json = lireJSON(brut)
-        return json?.reponse ? json : { reponse: (brut || '').replace(/```json|```/g, '').trim(), suggestions: [] }
+        if (!json?.reponse) return { reponse: (brut || '').replace(/```json|```/g, '').trim(), suggestions: [] }
+        return { reponse: json.reponse, suggestions: json.learner_answers || json.suggestions || [] }
     }
 
     let resultat = await appeler(null)
@@ -551,11 +587,18 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
 
     // Ce que l'apprenant a déjà dit (pour enlever les suggestions qui le répètent)
     const dejaDit = (historique || []).filter(m => m.role === 'user').map(m => m.contenu).concat(message)
+    const reponse = raccourcir(resultat.reponse.trim(), niveau)
+    let suggestions = nettoyerSuggestions(Array.isArray(resultat.suggestions) ? resultat.suggestions : [], dejaDit, reponse)
 
-    return {
-        reponse: raccourcir(resultat.reponse.trim(), niveau),
-        suggestions: nettoyerSuggestions(Array.isArray(resultat.suggestions) ? resultat.suggestions : [], dejaDit),
+    // Protection 4 : s'il reste moins de 2 bonnes suggestions, on les redemande avec un prompt
+    // qui ne fait QUE ça (une seule tâche, très claire, en se mettant à la place de l'apprenant)
+    if (suggestions.length < 2)
+    {
+        console.log('[chat] suggestions refaites (mauvais rôle ou doublons)')
+        suggestions = nettoyerSuggestions(await suggestionsSeules(reponse, scenario, niveau, langueEN), dejaDit, reponse)
     }
+
+    return { reponse, suggestions }
 }
 
 // ── POST /api/chat/message ──
