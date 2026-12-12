@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import api from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
+// J'importe le mode hors ligne pour savoir si je dois désactiver le micro
+import { OFFLINE_MODE } from "../config";
 
 // ──────────────────────────────────────
 // Logo LinguaPath — avatar de l'IA
@@ -377,7 +379,11 @@ export default function Chat() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [historique]);
 
-  useEffect(() => {
+    useEffect(() => {
+    // En mode hors ligne, je ne prépare pas la saisie vocale
+    // car la reconnaissance vocale de Chrome envoie la voix aux serveurs de Google (besoin d'internet)
+    if (OFFLINE_MODE) return;
+
     const SpeechRecognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) return;
@@ -733,7 +739,8 @@ export default function Chat() {
                          focus:ring-2 focus:ring-orange-500/10 transition-all'
             />
 
-            {(window.SpeechRecognition || window.webkitSpeechRecognition) && (
+                        {/* Bouton micro : affiché seulement en ligne ET si le navigateur gère la reconnaissance vocale */}
+            {!OFFLINE_MODE && (window.SpeechRecognition || window.webkitSpeechRecognition) && (
               <button
                 onClick={toggleMicro}
                 title={
