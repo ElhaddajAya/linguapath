@@ -275,6 +275,8 @@ for (const nom of ["aiService", "openaiService"]) {
 
 // Maintenant on peut charger le vrai controller de la V1
 const { envoyerMessageChat } = require(path.join(BACKEND, "controllers", "chatController"));
+// Version locale des scénarios (prompt court + étapes), comme dans la base
+const { trouverVersionLocale } = require(path.join(BACKEND, "data", "scenariosLocaux"));
 
 // Appelle le controller comme le ferait Express, et récupère sa réponse
 function appelerController(body, user) {
@@ -416,7 +418,9 @@ async function main() {
     for (const conv of CONVERSATIONS) {
       // Le scénario et l'utilisateur, comme ils seraient dans MongoDB
       scenarioCourant = { _id: conv.id, titre: conv.titre, theme: conv.theme, langue: conv.langue, systemPrompt: conv.systemPrompt,
-                          description: DESCRIPTIONS[conv.id] || `Tu es l'apprenant dans la scène : ${conv.titre}.` };
+                          description: DESCRIPTIONS[conv.id] || `Tu es l'apprenant dans la scène : ${conv.titre}.`,
+                          // si le scénario existe dans la base (même langue + titre), on prend sa version locale
+                          ...(trouverVersionLocale(conv.langue, conv.titre) || {}) };
       const user = { _id: "test", langues: [{ langue: conv.langue, niveau: conv.niveau }] };
       const historique = [];
 

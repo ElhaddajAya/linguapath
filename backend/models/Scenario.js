@@ -53,6 +53,25 @@ const ScenarioSchema = new mongoose.Schema({
         required: true,
     },
 
+    // ── Version pour le modèle local (mode hors ligne) ──
+    // Prompt court, sans phrases d'exemple que le petit modèle recopierait
+    promptLocal: {
+        type: String,
+        default: '',
+    },
+
+    // Étapes de la scène, dans l'ordre (ex : saluer → destination → heure → prix → au revoir)
+    etapes: {
+        type: [String],
+        default: [],
+    },
+
+    // false = scénario caché en mode local (ex : débats B2-C2, trop longs pour un petit modèle)
+    horsLigne: {
+        type: Boolean,
+        default: true,
+    },
+
     // Emoji représentant le scénario — pour l'UI
     emoji: {
         type: String,

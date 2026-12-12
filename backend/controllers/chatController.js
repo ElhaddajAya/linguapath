@@ -22,13 +22,14 @@ const LANGUES_EN = {
 }
 
 // ── Longueur et vocabulaire selon le niveau CECRL (version courte) ──
-const niveauInstructions = {
-    'A1': 'very short sentences (3-6 words), basic everyday words, present tense only. Max 15 words in total.',
-    'A2': 'short simple sentences (max 10 words), everyday words, simple past and near future. Max 25 words in total.',
-    'B1': 'clear natural sentences, common vocabulary, no rare or technical words. Max 40 words in total.',
-    'B2': 'natural varied sentences, rich but common vocabulary, no rare jargon. Max 50 words in total.',
-    'C1': 'fluent natural language, precise vocabulary. Max 60 words in total.',
-    'C2': 'native-like language, no restriction. Max 70 words in total.',
+const LIMITES_NIVEAU = {
+    // mots = longueur maximale de la réplique (vérifiée aussi par le code)
+    'A1': { mots: 12, phrases: 2, style: 'very short and simple sentences, basic everyday words, present tense only' },
+    'A2': { mots: 20, phrases: 2, style: 'short simple sentences, everyday words, simple past and near future' },
+    'B1': { mots: 30, phrases: 3, style: 'clear sentences, common vocabulary, no rare words' },
+    'B2': { mots: 35, phrases: 3, style: 'natural sentences, common vocabulary, no jargon' },
+    'C1': { mots: 45, phrases: 4, style: 'fluent natural language' },
+    'C2': { mots: 50, phrases: 4, style: 'natural native-like language' },
 }
 
 // ── Règles pour la romanisation (langues non latines, surtout pour le mode en ligne) ──
@@ -94,21 +95,21 @@ const reglesSaisie = {
 const EXEMPLES_CORRECTION = {
     'Anglais': `"I want a coffee, please." → {"erreurs":[]}
 "yeah it's about a 7 tho" → {"erreurs":[]}
-"i have a quesition. She go home." → {"erreurs":[{"faux":"i","correct":"I","explication":"\"I\" is always a capital letter"},{"faux":"quesition","correct":"question","explication":"spelling"},{"faux":"She go","correct":"She goes","explication":"verb: third person"}]}`,
+"i have a quesition. She go home." → {"erreurs":[{"faux":"i","correct":"I","type":"majuscule"},{"faux":"quesition","correct":"question","type":"orthographe"},{"faux":"She go","correct":"She goes","type":"verbe"}]}`,
 
     'Espagnol': `"Quiero una paella, por favor." → {"erreurs":[]}
-"Si, me gusta." → {"erreurs":[{"faux":"Si","correct":"Sí","explication":"falta la tilde (sí = oui)"}]}
-"Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","explication":"verbo: primera persona (yo)"},{"faux":"mazanas","correct":"manzanas","explication":"ortografía"},{"faux":"Tambien","correct":"También","explication":"falta la tilde"}]}`,
+"Si, me gusta." → {"erreurs":[{"faux":"Si","correct":"Sí","type":"accent"}]}
+"Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","type":"verbe"},{"faux":"mazanas","correct":"manzanas","type":"orthographe"},{"faux":"Tambien","correct":"También","type":"accent"}]}`,
 
     'Français': `"Je voudrais un café, s'il vous plaît." → {"erreurs":[]}
 "On peut payer par carte ? Il est quelle heure ?" → {"erreurs":[]}
 "Je prendrais une soupe. Vous habitez où ?" → {"erreurs":[]}
-"Ils mange au restaurant. C'est tres bon." → {"erreurs":[{"faux":"Ils mange","correct":"Ils mangent","explication":"verbe : accord avec « ils »"},{"faux":"tres","correct":"très","explication":"accent manquant"}]}
-"J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","explication":"accent manquant (à)"},{"faux":"deux jour","correct":"deux jours","explication":"pluriel"}]}`,
+"Ils mange au restaurant. C'est tres bon." → {"erreurs":[{"faux":"Ils mange","correct":"Ils mangent","type":"verbe"},{"faux":"tres","correct":"très","type":"accent"}]}
+"J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","type":"accent"},{"faux":"deux jour","correct":"deux jours","type":"accord"}]}`,
 
     'Allemand': `"Ich möchte einen Kaffee, bitte." → {"erreurs":[]}
-"Ich habe einen hund. Das ist fur mich." → {"erreurs":[{"faux":"hund","correct":"Hund","explication":"Nomen schreibt man groß"},{"faux":"fur","correct":"für","explication":"Umlaut fehlt"}]}
-"Ich gehen nach Hause." → {"erreurs":[{"faux":"Ich gehen","correct":"Ich gehe","explication":"Verb: erste Person (ich)"}]}`,
+"Ich habe einen hund. Das ist fur mich." → {"erreurs":[{"faux":"hund","correct":"Hund","type":"majuscule"},{"faux":"fur","correct":"für","type":"accent"}]}
+"Ich gehen nach Hause." → {"erreurs":[{"faux":"Ich gehen","correct":"Ich gehe","type":"verbe"}]}`,
 }
 
 // ── Fautes très fréquentes, vérifiées directement dans le code ──
@@ -116,11 +117,11 @@ const EXEMPLES_CORRECTION = {
 // ou l'apostrophe, donc pas de risque de fausse correction. (liste courte et sûre)
 const FAUTES_FREQUENTES = {
     'Anglais': {
-        explication: 'apostrophe missing',
+        explication: 'apostrophe manquante',
         mots: { im: "I'm", ive: "I've", dont: "don't", doesnt: "doesn't", didnt: "didn't", isnt: "isn't", havent: "haven't", thats: "that's" },
     },
     'Espagnol': {
-        explication: 'falta la tilde',
+        explication: 'accent manquant',
         mots: { tambien: 'también', aqui: 'aquí', despues: 'después', ademas: 'además', todavia: 'todavía', adios: 'adiós', facil: 'fácil', dificil: 'difícil', rapido: 'rápido' },
     },
     'Français': {
@@ -128,8 +129,8 @@ const FAUTES_FREQUENTES = {
         mots: { tres: 'très', deja: 'déjà', voila: 'voilà', apres: 'après', etre: 'être', francais: 'français', garcon: 'garçon', bientot: 'bientôt', hopital: 'hôpital' },
     },
     'Allemand': {
-        explication: 'Umlaut fehlt',
-        mots: { fur: 'für', uber: 'über', mude: 'müde', fruhstuck: 'Frühstück', naturlich: 'natürlich', zuruck: 'zurück', spater: 'später', ungefahr: 'ungefähr' },
+        explication: 'Umlaut manquant',
+        mots: { ruckfahrt: 'Rückfahrt', fruh: 'früh', munchen: 'München', koln: 'Köln', dusseldorf: 'Düsseldorf', nurnberg: 'Nürnberg', fur: 'für', uber: 'über', mude: 'müde', fruhstuck: 'Frühstück', naturlich: 'natürlich', zuruck: 'zurück', spater: 'später', ungefahr: 'ungefähr' },
     },
 }
 
@@ -142,7 +143,7 @@ function chercherFautesFrequentes(message, langue)
     // Anglais : "i" tout seul en minuscule → "I"
     if (langue === 'Anglais' && /(^|[^\p{L}'])i([^\p{L}']|$)/u.test(message))
     {
-        trouvees.push({ faux: 'i', correct: 'I', explication: '"I" is always a capital letter' })
+        trouvees.push({ faux: 'i', correct: 'I', explication: '« I » prend toujours une majuscule' })
     }
 
     // Espagnol : "si" au début pour dire "oui" ("Si", "Si, quiero...") → "Sí"
@@ -150,7 +151,7 @@ function chercherFautesFrequentes(message, langue)
     const debutSi = message.trim().match(/^(si)\s*([,.!]|$)/i)
     if (langue === 'Espagnol' && debutSi)
     {
-        trouvees.push({ faux: debutSi[1], correct: debutSi[1][0] === 'S' ? 'Sí' : 'sí', explication: 'falta la tilde (sí = oui)' })
+        trouvees.push({ faux: debutSi[1], correct: debutSi[1][0] === 'S' ? 'Sí' : 'sí', explication: 'accent manquant (sí = oui)' })
     }
 
     if (!regles) return trouvees
@@ -170,16 +171,16 @@ function chercherFautesFrequentes(message, langue)
 
 // ── Explication simple quand seul un accent ou une majuscule change ──
 // (le modèle se trompe parfois d'explication, ex : "il manque une tilde" pour "manchedo" → "manchego")
-const EXPLICATION_ACCENT = { 'Anglais': 'missing accent', 'Espagnol': 'falta la tilde', 'Français': 'accent manquant', 'Allemand': 'Umlaut fehlt' }
-const EXPLICATION_ORTHOGRAPHE = { 'Anglais': 'spelling', 'Espagnol': 'ortografía', 'Français': 'orthographe', 'Allemand': 'Rechtschreibung' }
-const EXPLICATION_MAJUSCULE = { 'Espagnol': 'mayúscula', 'Français': 'majuscule', 'Allemand': 'Nomen schreibt man groß' }
+const EXPLICATION_ACCENT = { 'Anglais': 'accent manquant', 'Espagnol': 'accent manquant', 'Français': 'accent manquant', 'Allemand': 'Umlaut manquant' }
+const EXPLICATION_ORTHOGRAPHE = { 'Anglais': 'orthographe', 'Espagnol': 'orthographe', 'Français': 'orthographe', 'Allemand': 'orthographe' }
+const EXPLICATION_MAJUSCULE = { 'Espagnol': 'majuscule', 'Français': 'majuscule', 'Allemand': 'majuscule (les noms en prennent une)' }
 
 function corrigerExplication(e, langue)
 {
     // Anglais : "i" → "I", "i've" → "I've"... la vraie raison n'est pas "début de phrase"
     if (langue === 'Anglais' && /^i\b/.test(e.faux) && /^I\b/.test(e.correct))
     {
-        return { ...e, explication: '"I" is always a capital letter' }
+        return { ...e, explication: '« I » prend toujours une majuscule' }
     }
     const sansAccents = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     if (e.faux !== e.correct && sansAccents(e.faux) === sansAccents(e.correct) && EXPLICATION_ACCENT[langue])
@@ -190,12 +191,26 @@ function corrigerExplication(e, langue)
     {
         return { ...e, explication: EXPLICATION_MAJUSCULE[langue] }
     }
-    // Le modèle parle d'accent alors que ce n'est pas un problème d'accent → on dit juste "orthographe"
-    if (/tilde|acento|accent|umlaut/i.test(e.explication || '') && EXPLICATION_ORTHOGRAPHE[langue])
+    // Le modèle parle d'accent ou de majuscule alors que ce n'est pas ça qui change → on dit juste "orthographe"
+    // (ex : "Halo" → "Hallo" expliqué par "majuscule en début de phrase")
+    if (/tilde|acento|accent|umlaut|majuscul|capital|großschreib|mayúscul/i.test(e.explication || '') && EXPLICATION_ORTHOGRAPHE[langue])
     {
         return { ...e, explication: EXPLICATION_ORTHOGRAPHE[langue] }
     }
     return e
+}
+
+// ── Explication affichée pour chaque type de faute (toujours en français) ──
+// Avant, le modèle écrivait l'explication lui-même et la mettait souvent dans la langue du scénario.
+const LIBELLES_TYPE = {
+    orthographe: 'orthographe',
+    accent: 'accent manquant',
+    majuscule: 'majuscule',
+    verbe: 'verbe (conjugaison)',
+    temps: 'temps du verbe',
+    accord: 'accord (genre / nombre)',
+    mot: 'mot manquant ou en trop',
+    ordre: 'ordre des mots',
 }
 
 // ── Schémas JSON : on oblige le modèle à répondre exactement dans ce format ──
@@ -209,9 +224,10 @@ const SCHEMA_CORRECTION = {
                 properties: {
                     faux: { type: 'string' },
                     correct: { type: 'string' },
-                    explication: { type: 'string' },
+                    // le modèle choisit le type dans cette liste ; c'est le code qui écrit l'explication en français
+                    type: { type: 'string', enum: ['orthographe', 'accent', 'majuscule', 'verbe', 'temps', 'accord', 'mot', 'ordre', 'style'] },
                 },
-                required: ['faux', 'correct', 'explication'],
+                required: ['faux', 'correct', 'type'],
             },
         },
     },
@@ -222,10 +238,19 @@ const SCHEMA_REPONSE = {
     type: 'object',
     properties: {
         reponse: { type: 'string' },
-        // exactement 3 suggestions (sinon le modèle renvoie parfois une liste vide)
-        suggestions: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
+        // les suggestions = ce que L'APPRENANT pourrait répondre. Le nom du champ le dit clairement,
+        // car les petits modèles suivent beaucoup le nom des champs. Exactement 3.
+        learner_answers: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
     },
-    required: ['reponse', 'suggestions'],
+    required: ['reponse', 'learner_answers'],
+}
+
+const SCHEMA_SUGGESTIONS = {
+    type: 'object',
+    properties: {
+        learner_answers: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
+    },
+    required: ['learner_answers'],
 }
 
 // Schéma pour l'appel "suggestions seules" (version mot par mot)
@@ -313,8 +338,10 @@ function changeSeulementLaForme(faux, correct, message)
     // Pas pour un seul mot : "i" → "I" reste une faute même si "I" est bien écrit ailleurs dans la phrase
     if (b.includes(' ') && (' ' + sansPonctuation(message) + ' ').includes(' ' + b + ' ')) return true
 
-    // Majuscule du tout premier mot du message : on l'ignore...
-    const auDebutDuMessage = sansPonctuation(message).startsWith(a)
+    // Majuscule du premier mot d'une phrase (début du message, ou après . ! ?) : on l'ignore...
+    // ex : "Ja. ich zahle bar" → "ich" n'est pas une vraie faute de langue
+    const debutsDePhrase = (message || '').split(/[.!?¡¿]+/).map(p => sansPonctuation(p))
+    const auDebutDuMessage = debutsDePhrase.some(p => p && p.startsWith(a))
     const memeSaufPremiereLettre = a.slice(1) === b.slice(1) && a[0]?.toLowerCase() === b[0]?.toLowerCase()
     if (auDebutDuMessage && memeSaufPremiereLettre)
     {
@@ -369,7 +396,7 @@ async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine, 
     // Exemples de la langue du scénario (ou exemples simples pour les langues en ligne seulement)
     const exemples = EXEMPLES_CORRECTION[scenario.langue]
         || `"I want a coffee, please." → {"erreurs":[]}
-"She go to school." → {"erreurs":[{"faux":"She go","correct":"She goes","explication":"verb: third person"}]}`
+"She go to school." → {"erreurs":[{"faux":"She go","correct":"She goes","type":"verbe"}]}`
 
     const systemPrompt =
         `You are a strict ${langueEN} teacher. Find ALL the real mistakes in the learner's message. Check every word, one by one.
@@ -383,9 +410,9 @@ If the message has no real mistake, return an empty list.
 Examples:
 ${exemples}
 For each mistake: "faux" = the wrong words exactly as the learner wrote them, "correct" = the fixed words,
-"explication" = a short reason (max 6 words) in ${langueEN} that says what really changed (spelling, accent, verb...).
+"type" = the kind of mistake: orthographe, accent, majuscule, verbe (wrong form or person), temps (wrong tense), accord (gender or number), mot (missing or extra word), ordre (word order), style (not a real mistake).
 ${estLangueNonLatine ? `The learner may write in romanization (Latin letters). Never convert it to the native script. Only fix real sound or grammar mistakes.\n${reglesSaisie[scenario.langue] || ''}` : ''}
-Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"..."}]}`
+Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","type":"..."}]}`
 
     // La dernière réplique du personnage aide le modèle à comprendre la phrase
     // (ex : le vendeur demande "¿Qué quiere?" et l'apprenant répond "Quieres..." au lieu de "Quiero...")
@@ -404,7 +431,10 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"...
             'gpt-4o-mini',
             { format: SCHEMA_CORRECTION, maxTokens: 300 }
         )
-        erreursModele = lireJSON(brut)?.erreurs || []
+        const brutes = lireJSON(brut)?.erreurs
+        erreursModele = (Array.isArray(brutes) ? brutes : [])
+            .filter(e => e && e.type !== 'style')          // "style" = pas une vraie faute
+            .map(e => ({ ...e, explication: LIBELLES_TYPE[e.type] || e.explication || 'faute' }))
     } catch (err)
     {
         // Si l'appel échoue, on continue quand même (les fautes fréquentes sont toujours vérifiées)
@@ -417,7 +447,83 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","explication":"...
     return filtrerCorrections(toutes, message).map(e => corrigerExplication(e, scenario.langue))
 }
 
+// ── Petits outils pour comparer des textes (protections dans le code) ──
+// Mots d'un texte, en minuscules (sans les lignes 💡)
+function motsDe(texte)
+{
+    return new Set((texte || '').toLowerCase().replace(/💡[^\n]*\n?/g, '').match(/\p{L}+/gu) || [])
+}
+
+// Ressemblance entre 2 textes : part des mots en commun (0 = rien en commun, 1 = mêmes mots)
+function ressemblance(a, b)
+{
+    const A = motsDe(a), B = motsDe(b)
+    if (!A.size || !B.size) return 0
+    const communs = [...A].filter(m => B.has(m)).length
+    return communs / Math.min(A.size, B.size)
+}
+
+// Couper un texte en phrases (marche aussi avec 。？！)
+function decouperPhrases(texte)
+{
+    return (texte || '').match(/[^.!?。？！]+[.!?。？！]*/g)?.map(p => p.trim()).filter(Boolean) || []
+}
+
+// Dernière question d'une réplique ("... ?")
+function derniereQuestion(texte)
+{
+    const questions = decouperPhrases((texte || '').replace(/💡[^\n]*\n?/g, '')).filter(p => /[?？]$/.test(p))
+    return questions.at(-1) || ''
+}
+
+// ── Protection 1 : la réplique ne doit pas dépasser la longueur du niveau ──
+// Le prompt demande déjà la bonne longueur. Le code coupe seulement si la réplique est
+// nettement trop longue (plus de 1,5 fois la limite), pour ne pas enlever une info utile (ex : le prix).
+// On garde alors les premières phrases + la question de la fin.
+function raccourcir(reponse, niveau)
+{
+    const limite = LIMITES_NIVEAU[niveau] || LIMITES_NIVEAU['A1']
+    const maxMots = Math.round(limite.mots * 1.5)
+    const nbMots = t => (t.match(/\p{L}+/gu) || []).length
+    if (nbMots(reponse) <= maxMots) return reponse
+
+    const phrases = decouperPhrases(reponse)
+    const question = phrases.filter(p => /[?？]$/.test(p)).at(-1)
+    const gardees = []
+    for (const p of phrases)
+    {
+        if (p === question) continue
+        // on garde au moins une phrase, puis on s'arrête avant de dépasser la limite
+        if (gardees.length && nbMots([...gardees, p, question || ''].join(' ')) > maxMots) break
+        gardees.push(p)
+        if (gardees.length >= limite.phrases - (question ? 1 : 0)) break
+    }
+    if (question) gardees.push(question)
+    return gardees.join(' ')
+}
+
+// ── Protection 2 : enlever les suggestions en double ──
+// (deux suggestions qui disent la même chose, ou une phrase que l'apprenant a déjà dite)
+function nettoyerSuggestions(suggestions, dejaDit, repliquePersonnage = '')
+{
+    const gardees = []
+    for (const sg of (suggestions || []))
+    {
+        if (!sg || typeof sg !== 'string') continue
+        // une question qui ressemble à celle du personnage = le modèle a écrit à la place du personnage
+        // (ex : il demande "Wann fahren Sie?" et propose "Morgen fahren Sie?")
+        if (/[?？]\s*$/.test(sg) && ressemblance(sg, repliquePersonnage) >= 0.6) continue
+        // une phrase qui reprend presque la réplique du personnage = le modèle parle encore à sa place
+        if (ressemblance(sg, repliquePersonnage) >= 0.8) continue
+        if (gardees.some(g => ressemblance(g, sg) >= 0.8)) continue
+        if (dejaDit.some(d => ressemblance(d, sg) >= 0.8)) continue
+        gardees.push(sg.trim())
+    }
+    return gardees.slice(0, 3)
+}
+
 // ── Appel 2 : la réplique du personnage + 3 suggestions ─────────
+<<<<<<< HEAD
 
 // Les règles du personnage, communes à la version normale et à la version mot par mot
 function reglesDuPersonnage(scenario, niveau, langueEN, estLangueNonLatine)
@@ -454,10 +560,79 @@ function reglesDesSuggestions(niveau, langueEN)
 function nettoyerHistorique(historique)
 {
     return (historique || []).map(m => ({
+=======
+// Prompt court et toujours dans le même ordre : RÔLE → ÉTAPES → RÈGLES → SUGGESTIONS → EXEMPLE → FORMAT.
+// Un petit modèle suit mieux quelques règles claires et un exemple qu'une longue liste de règles.
+function construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite)
+{
+    const limite = LIMITES_NIVEAU[niveau] || LIMITES_NIVEAU['A1']
+    // version locale si elle existe, sinon le prompt d'origine du scénario
+    const role = scenario.promptLocal || scenario.systemPrompt
+    const etapes = Array.isArray(scenario.etapes) ? scenario.etapes : []
+
+    return `### ROLE
+${role}
+You talk with a ${langueEN} learner (level ${niveau}). The learner's role (in French): "${scenario.description}"
+${etapes.length ? `
+### STEPS OF THE SCENE
+${etapes.map((e, i) => `${i + 1}. ${e}`).join('\n')}
+The steps are only a guide for you. The learner is free: if they ask something else, change the order or add details, follow them.
+Otherwise, find the first step that is not done yet and do only that step.
+If all the steps are done (you already said goodbye), just say goodbye again in a few words: never start the scene again.
+` : ''}
+### RULES
+1. Speak only ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}, as your character, with correct punctuation and accents. Never correct the learner.
+2. Use what the learner just said. Never ask again for something they already told you. If they ask a question, answer it first. Stay consistent with what you already said (prices, times...).
+3. Level ${niveau}: ${limite.style}. Maximum ${limite.phrases} sentences and ${limite.mots} words.
+4. End with ONE short question that leads to the next step (except when you say goodbye).
+5. If the learner goes off topic, say so kindly in one sentence and go back to the scene.
+${questionInterdite ? `You already asked "${questionInterdite}". Do NOT ask it again: go to the next step.\n` : ''}
+### LEARNER ANSWERS
+"learner_answers" = 3 short answers that the LEARNER could say to YOU (the learner speaks, not you): they answer your question, in ${langueEN}, level ${niveau}, 3 different ideas, never something the learner already said. Never copy your own question.
+If your reply has no question (for example you answered the learner or said goodbye), give 3 things the learner could say next: thank you, a new question, or goodbye.
+
+### EXAMPLE (a waiter, level A2 — in English only to show the format; you speak ${langueEN})
+Learner: "I want the chicken, please."
+{"reponse":"Good choice! What would you like to drink?","learner_answers":["A glass of water, please.","An orange juice, please.","Nothing, thank you."]}
+
+### FORMAT
+Reply only in JSON: {"reponse":"...","learner_answers":["...","...","..."]}`
+}
+
+// ── Appel de secours : seulement les suggestions, du point de vue de l'apprenant ──
+async function suggestionsSeules(repliquePersonnage, scenario, niveau, langueEN)
+{
+    const systemPrompt =
+        `You help a ${langueEN} learner (level ${niveau}) in a role-play. The learner's role (in French): "${scenario.description}"
+The other person just said to the learner: "${repliquePersonnage}"
+Write 3 short answers (one sentence each) that the LEARNER could say back. The learner answers, the learner does not ask the same question back.
+In ${langueEN}, level ${niveau}, 3 different ideas.
+Reply only in JSON: {"learner_answers":["...","...","..."]}`
+    try
+    {
+        const brut = await envoyerMessage(systemPrompt, [], 'Write the 3 learner answers.', 0.5, 'gpt-4o-mini',
+            { format: SCHEMA_SUGGESTIONS, maxTokens: 120 })
+        const json = lireJSON(brut)
+        return Array.isArray(json?.learner_answers) ? json.learner_answers : []
+    } catch (err)
+    {
+        console.warn('Suggestions impossibles :', err.message)
+        return []
+    }
+}
+
+async function repondreEnPersonnage(message, historique, scenario, niveau, langueEN, estLangueNonLatine)
+{
+    // On enlève les lignes "💡 Correction" de l'historique (sinon le modèle les recopie)
+    // et on garde les 12 derniers messages (assez pour se souvenir de toute une scène A1-B1,
+    // pas trop pour un petit modèle ; avec 6, il oubliait la destination et recommençait après l'au revoir)
+    const historiqueCourt = (historique || []).map(m => ({
+>>>>>>> a17c5274e8284b2a78c162c46f07740b49ecbdc2
         ...m,
         contenu: m.role === 'user'
             ? m.contenu
             : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
+<<<<<<< HEAD
     }))
 }
 
@@ -477,18 +652,53 @@ Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
         'gpt-4o-mini',
         { format: SCHEMA_REPONSE, maxTokens: 300 }
     )
+=======
+    })).slice(-12)
 
-    const json = lireJSON(brut)
-    if (json?.reponse)
+    // Question posée au tour d'avant (pour repérer une boucle)
+    const repliquePrecedente = [...historiqueCourt].reverse().find(m => m.role === 'assistant')?.contenu || ''
+    const questionAvant = derniereQuestion(repliquePrecedente)
+>>>>>>> a17c5274e8284b2a78c162c46f07740b49ecbdc2
+
+    // Un appel au modèle → { reponse, suggestions } ou null si le JSON est illisible
+    const appeler = async (questionInterdite) =>
     {
-        return {
-            reponse: json.reponse.trim(),
-            suggestions: Array.isArray(json.suggestions) ? json.suggestions.slice(0, 3) : [],
-        }
+        const brut = await envoyerMessage(
+            construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite),
+            historiqueCourt,
+            message,
+            0.6,                  // température moyenne → naturel, mais moins d'inventions
+            'gpt-4o-mini',
+            { format: SCHEMA_REPONSE, maxTokens: 300 }
+        )
+        const json = lireJSON(brut)
+        if (!json?.reponse) return { reponse: (brut || '').replace(/```json|```/g, '').trim(), suggestions: [] }
+        return { reponse: json.reponse, suggestions: json.learner_answers || json.suggestions || [] }
     }
 
-    // JSON illisible (rare avec "format") → on garde le texte brut comme réponse
-    return { reponse: (brut || '').replace(/```json|```/g, '').trim(), suggestions: [] }
+    let resultat = await appeler(null)
+
+    // Protection 3 : le personnage repose la même question qu'au tour d'avant → on régénère UNE fois
+    if (questionAvant && ressemblance(questionAvant, derniereQuestion(resultat.reponse)) >= 0.8)
+    {
+        console.log('[chat] question répétée → nouvelle réponse')
+        resultat = await appeler(questionAvant)
+    }
+
+    // Ce que l'apprenant a déjà dit (pour enlever les suggestions qui le répètent)
+    const dejaDit = (historique || []).filter(m => m.role === 'user').map(m => m.contenu).concat(message)
+    const reponse = raccourcir(resultat.reponse.trim(), niveau)
+    let suggestions = nettoyerSuggestions(Array.isArray(resultat.suggestions) ? resultat.suggestions : [], dejaDit, reponse)
+
+    // Protection 4 : s'il reste moins de 2 bonnes suggestions, on les redemande avec un prompt
+    // qui ne fait QUE ça (une seule tâche, très claire, en se mettant à la place de l'apprenant)
+    if (suggestions.length < 2)
+    {
+        console.log('[chat] suggestions refaites (mauvais rôle ou doublons)')
+        suggestions = nettoyerSuggestions(await suggestionsSeules(reponse, scenario, niveau, langueEN), dejaDit, reponse)
+    }
+
+    return { reponse, suggestions }
 }
 
 // Version mot par mot (/chat/stream) : seulement la réplique, en texte simple
@@ -602,6 +812,7 @@ const envoyerMessageChat = async (req, res) =>
     }
 }
 
+<<<<<<< HEAD
 // ── POST /api/chat/stream : comme /chat/message, mais la réplique arrive MOT PAR MOT ──
 // Le serveur envoie une ligne JSON par événement :
 //   {"type":"corrections","data":[...]}   les fautes (peut arriver à tout moment)
@@ -688,3 +899,6 @@ const envoyerMessageChatStream = async (req, res) =>
 }
 
 module.exports = { envoyerMessageChat, envoyerMessageChatStream, filtrerCorrections, chercherFautesFrequentes, corrigerExplication }
+=======
+module.exports = { envoyerMessageChat, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }
+>>>>>>> a17c5274e8284b2a78c162c46f07740b49ecbdc2

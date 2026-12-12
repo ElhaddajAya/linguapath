@@ -53,8 +53,18 @@ const { envoyerMessage } = require('../services/aiService')
 
 router.post('/', protect, async (req, res) =>
 {
-    const { texte, langue } = req.body
-    if (!texte) return res.status(400).json({ message: 'texte requis' })
+    const { texte: texteComplet, langue } = req.body
+    if (!texteComplet) return res.status(400).json({ message: 'texte requis' })
+
+    // Les lignes "💡 Correction" sont déjà expliquées en français : on ne les traduit pas
+    // (le petit modèle les abîmait). On traduit seulement la réplique du personnage.
+    const lignes = texteComplet.split('\n')
+    const lignesCorrection = lignes.filter(l => l.trim().startsWith('💡'))
+    const texte = lignes.filter(l => !l.trim().startsWith('💡')).join('\n').trim()
+    const remettreCorrections = (trad) => lignesCorrection.length
+        ? `${lignesCorrection.join('\n')}${trad ? '\n\n' + trad : ''}`
+        : trad
+    if (!texte) return res.json({ romanisation: '', traduction: remettreCorrections('') })
 
     const LANGUES_LATINES = ['Anglais', 'Espagnol', 'Français', 'Allemand']
     const estLatine = langue && LANGUES_LATINES.includes(langue)
@@ -74,6 +84,7 @@ CRITICAL RULES:
 - Do NOT answer, explain, describe, or add any information beyond the translation.
 - Check French grammar: gender and agreement (« quel fruit », not « quelle fruit »).
 - Spanish "plátano" = « banane » (not « plantain »).
+- German "nach" before a city or a country = « à » / « vers » (e.g. "nach München" → « à Munich »), not « après ».
 - Translate the MEANING, in natural French, as a French speaker would say it in this situation.
   Pick the word that fits the context, not the first dictionary word
   (e.g. a "throbbing" pain → une douleur « lancinante », not « palpitante » ; "it hurts there" → « ça fait mal à cet endroit », not « là-bas »).
@@ -248,7 +259,7 @@ Return ONLY the JSON, nothing else. No markdown, no code blocks, no explanations
         let romanisation = decodeHtml(data?.romanisation || '')
         if (PLACEHOLDERS.includes(romanisation)) romanisation = ''
 
-        res.json({ romanisation, traduction }) // Réponse JSON avec les champs "romanisation" et "traduction"
+        res.json({ romanisation, traduction: remettreCorrections(traduction) }) // on remet les lignes 💡 au début
 
     } catch (err)
     {

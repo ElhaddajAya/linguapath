@@ -1,4 +1,5 @@
 const Scenario = require('../models/Scenario')
+const { lireModeIA } = require('../services/aiService')
 
 // Ordre des niveaux pour la comparaison
 const NIVEAUX = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
@@ -25,7 +26,9 @@ const getScenarios = async (req, res) =>
         {
             const indexMin = NIVEAUX.indexOf(s.niveauMin)
             const indexMax = NIVEAUX.indexOf(s.niveauMax)
-            return indexNiveau >= indexMin && indexNiveau <= indexMax
+            // En mode local, on cache les scénarios marqués "horsLigne: false" (débats B2-C2)
+            const visibleEnLocal = lireModeIA() !== 'local' || s.horsLigne !== false
+            return indexNiveau >= indexMin && indexNiveau <= indexMax && visibleEnLocal
         })
 
         res.json({ scenarios: filtres })

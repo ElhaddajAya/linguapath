@@ -6,6 +6,7 @@
 require('dotenv').config()
 const mongoose = require('mongoose')
 const Scenario = require('../models/Scenario')
+const { trouverVersionLocale } = require('../data/scenariosLocaux')
 
 const scenarios = [
 
@@ -500,7 +501,13 @@ const seed = async () =>
         await Scenario.deleteMany({})
         console.log('Collection Scenario vidée ✅')
 
-        await Scenario.insertMany(scenarios)
+        // On ajoute la version locale (prompt court + étapes) à chaque scénario qui en a une
+        const avecVersionLocale = scenarios.map(s =>
+        {
+            const local = trouverVersionLocale(s.langue, s.titre)
+            return local ? { ...s, promptLocal: local.promptLocal, etapes: local.etapes, horsLigne: local.horsLigne } : s
+        })
+        await Scenario.insertMany(avecVersionLocale)
         console.log(`${scenarios.length} scénarios insérés ✅`)
 
         // Résumé par langue
