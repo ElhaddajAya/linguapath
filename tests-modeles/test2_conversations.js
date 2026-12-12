@@ -24,8 +24,25 @@ const path = require("path");
 // ------------------------------------------------------------
 // 1. Réglages
 // ------------------------------------------------------------
-const MODELES = ["gemma4:e2b"]; // le modèle choisi (ajoutez "qwen3.5:4b" pour comparer)
-const URL_OLLAMA = "http://localhost:11434/api/chat";
+// Modèles à tester. Par défaut le modèle choisi ; pour comparer :
+//   $env:MODELES="gemma4:e2b,gemma4:e4b"; node test2_conversations.js
+const MODELES = (process.env.MODELES || "gemma4:e2b").split(",").map((m) => m.trim()).filter(Boolean);
+// Rôle de l'apprenant, comme le champ "description" des scénarios dans MongoDB
+// (le prompt du chat l'utilise pour savoir qui parle dans les suggestions)
+const DESCRIPTIONS = {
+  "de-3": "Achète un billet de train à la gare centrale de Berlin.",
+  "en-1": "Tu ne te sens pas bien — décris tes symptômes au médecin.",
+  "en-2": "Tu es client au restaurant — commande ton repas.",
+  "fr-1": "Tu es client à la boulangerie — achète du pain et des viennoiseries.",
+  "fr-2": "Tu passes un entretien d'embauche — présente-toi au recruteur.",
+  "es-1": "Tu es client à l'hôtel — fais ta réservation à la réception.",
+  "es-2": "Tu es client à la pharmacie — explique ton problème au pharmacien.",
+  "de-1": "Tu fais tes courses au supermarché — demande ce dont tu as besoin.",
+  "de-2": "Tu cherches un appartement — pose tes questions au propriétaire.",
+};
+
+// 127.0.0.1 plutôt que "localhost" : Node essaie parfois l'adresse IPv6 (::1) et n'arrive pas à joindre Ollama
+const URL_OLLAMA = (process.env.OLLAMA_URL || "http://127.0.0.1:11434") + "/api/chat";
 const BACKEND = process.env.BACKEND_PATH;
 const CLE_OPENAI = process.env.OPENAI_API_KEY; // optionnelle
 const FICHIER_RESULTATS = "resultats_test2.csv";
@@ -40,6 +57,19 @@ if (!BACKEND) {
 //    erreur = la faute que l'apprenant a faite (null = message correct)
 // ------------------------------------------------------------
 const CONVERSATIONS = [
+  {
+    id: "de-3", langue: "Allemand", niveau: "A1", titre: "Acheter des billets de train", theme: "Voyage",
+    systemPrompt: "Tu es Klaus, guichetier à la gare centrale de Berlin. Aide le client à acheter son billet de train.",
+    // conversation plus longue (6 tours) pour voir si le modèle se souvient et ne tourne pas en boucle
+    messages: [
+      { texte: "Guten Tag! Ich möchte eine Fahrkarte nach München, bitte.", erreur: null },
+      { texte: "Ich fahre morgen fruh.", erreur: "'fruh' → 'früh'" },
+      { texte: "Ich fahre um neun Uhr.", erreur: null },
+      { texte: "Ich möchte die zweite Klasse.", erreur: null },
+      { texte: "Ich habe keine Bahncard.", erreur: null },
+      { texte: "Ja, ich möchte einen Sitzplatz.", erreur: null },
+    ],
+  },
   {
     id: "en-1", langue: "Anglais", niveau: "B1", titre: "Chez le médecin", theme: "Santé",
     systemPrompt: "Tu es le Dr Smith, médecin généraliste. Un patient vient en consultation. Pose-lui des questions sur ses symptômes et donne des conseils simples.",
@@ -354,6 +384,24 @@ const pct = (n, total) => (total ? Math.round((n / total) * 100) + " %" : "-");
 // ------------------------------------------------------------
 // 6. Programme principal
 // ------------------------------------------------------------
+// ---------- Mesures simples de la qualité de la conversation ----------
+// Mots d'un texte (minuscules, sans ponctuation)
+function mots(texte) {
+  return new Set((texte || "").toLowerCase().replace(/💡[^\n]*\n?/g, "").match(/\p{L}+/gu) || []);
+}
+// Ressemblance entre 2 textes : part des mots en commun (0 = rien, 1 = identiques)
+function ressemblance(a, b) {
+  const A = mots(a), B = mots(b);
+  if (!A.size || !B.size) return 0;
+  const communs = [...A].filter((m) => B.has(m)).length;
+  return communs / Math.min(A.size, B.size);
+}
+// Dernière question d'une réplique ("... ?")
+function derniereQuestion(texte) {
+  const q = (texte || "").replace(/💡[^\n]*\n?/g, "").match(/[^.!?¿¡]*\?/g);
+  return q ? q.at(-1).trim() : "";
+}
+
 async function main() {
   const lignes = [];
 
@@ -367,7 +415,8 @@ async function main() {
 
     for (const conv of CONVERSATIONS) {
       // Le scénario et l'utilisateur, comme ils seraient dans MongoDB
-      scenarioCourant = { _id: conv.id, titre: conv.titre, theme: conv.theme, langue: conv.langue, systemPrompt: conv.systemPrompt };
+      scenarioCourant = { _id: conv.id, titre: conv.titre, theme: conv.theme, langue: conv.langue, systemPrompt: conv.systemPrompt,
+                          description: DESCRIPTIONS[conv.id] || `Tu es l'apprenant dans la scène : ${conv.titre}.` };
       const user = { _id: "test", langues: [{ langue: conv.langue, niveau: conv.niveau }] };
       const historique = [];
 
@@ -390,6 +439,19 @@ async function main() {
         const tempsTotal = appelsDuTour.reduce((s, a) => s + a.temps, 0);
         const correctionDonnee = reponseIA.includes("💡");
 
+        // Le personnage repose-t-il (presque) la même question qu'au tour d'avant ?
+        const repliquePrecedente = [...historique].reverse().find((m) => m.role === "assistant")?.contenu || "";
+        const qAvant = derniereQuestion(repliquePrecedente), qMaintenant = derniereQuestion(reponseIA);
+        const questionRepetee = qAvant && qMaintenant && ressemblance(qAvant, qMaintenant) >= 0.8;
+
+        // Suggestions qui se ressemblent entre elles, ou qui répètent ce que l'apprenant a déjà dit
+        const dejaDit = historique.filter((m) => m.role === "user").map((m) => m.contenu).concat(msg.texte);
+        let suggestionsDoublons = false;
+        suggestions.forEach((sg, k) => {
+          if (suggestions.slice(k + 1).some((autre) => ressemblance(sg, autre) >= 0.8)) suggestionsDoublons = true;
+          if (dejaDit.some((d) => ressemblance(sg, d) >= 0.8)) suggestionsDoublons = true;
+        });
+
         lignes.push({
           modele, conv: conv.id, langue: conv.langue, niveau: conv.niveau, tour: i + 1,
           message: msg.texte, erreur_connue: msg.erreur || "",
@@ -400,6 +462,8 @@ async function main() {
           temps_chat_s: appelChat.temps.toFixed(1),
           temps_total_s: tempsTotal.toFixed(1),
           tokens_prompt: appelChat.tokensPrompt,
+          question_repetee: questionRepetee ? "oui" : "non",
+          suggestions_doublons: suggestionsDoublons ? "oui" : "non",
           reponse: reponseIA,
           suggestions: suggestions.join(" | "),
           _conv: conv, _msg: msg,
@@ -432,7 +496,7 @@ async function main() {
 
   // ---------- Écriture du CSV ----------
   const colonnes = ["modele", "conv", "langue", "niveau", "tour", "message", "erreur_connue", "json_valide",
-    "suggestions_ok", "faute_attendue", "correction_donnee", "temps_chat_s", "temps_total_s", "tokens_prompt",
+    "suggestions_ok", "faute_attendue", "correction_donnee", "temps_chat_s", "temps_total_s", "tokens_prompt", "question_repetee", "suggestions_doublons",
     "note_role", "note_langue", "note_correction", "note_niveau", "raison", "reponse", "suggestions"];
   const csv = [colonnes.map(cellule).join(";"), ...lignes.map((l) => colonnes.map((c) => cellule(l[c])).join(";"))];
   fs.writeFileSync(FICHIER_RESULTATS, "\uFEFF" + csv.join("\n"), "utf8");
@@ -451,6 +515,23 @@ async function main() {
     console.log(`  Temps moyen par message : ${moyenne(L.map((l) => Number(l.temps_total_s))).toFixed(1)} s ` +
                 `(dont réponse du chat : ${moyenne(L.map((l) => Number(l.temps_chat_s))).toFixed(1)} s)`);
     console.log(`  Taille moyenne du prompt: ${Math.round(moyenne(L.map((l) => l.tokens_prompt)))} tokens`);
+    console.log(`  Question répétée        : ${L.filter((l) => l.question_repetee === "oui").length}/${L.length} tours`);
+    console.log(`  Suggestions en double   : ${L.filter((l) => l.suggestions_doublons === "oui").length}/${L.length} tours`);
+    // Temps sans les rechargements du modèle (un appel de plus de 100 s = le modèle a été rechargé)
+    const sansRechargement = L.filter((l) => Number(l.temps_total_s) < 100);
+    console.log(`  Temps sans rechargement : ${moyenne(sansRechargement.map((l) => Number(l.temps_total_s))).toFixed(1)} s ` +
+                `(${L.length - sansRechargement.length} rechargement(s) enlevé(s))`);
+
+    // Détail pour les 4 langues du mode hors ligne
+    for (const lg of ["Anglais", "Français", "Espagnol", "Allemand"]) {
+      const LL = L.filter((l) => l.langue === lg);
+      if (!LL.length) continue;
+      const af = LL.filter((l) => l.faute_attendue === "oui");
+      const sf = LL.filter((l) => l.faute_attendue === "non");
+      console.log(`    ${lg.padEnd(9)}: fautes ${af.filter((l) => l.correction_donnee === "oui").length}/${af.length}, ` +
+                  `fausses alertes ${sf.filter((l) => l.correction_donnee === "oui").length}/${sf.length}, ` +
+                  `suggestions ${pct(LL.filter((l) => l.suggestions_ok === "oui").length, LL.length)}`);
+    }
 
     if (CLE_OPENAI) {
       const notes = (champ) => L.map((l) => l[champ]).filter((v) => typeof v === "number");
@@ -470,4 +551,8 @@ async function main() {
   console.log(`\nDétail enregistré dans ${FICHIER_RESULTATS}`);
 }
 
-main().catch((e) => console.error("Erreur :", e.message));
+main().catch((e) => {
+  // "fetch failed" seul ne dit rien → on affiche aussi la vraie cause (connexion refusée, délai dépassé...)
+  console.error("Erreur :", e.message);
+  if (e.cause) console.error("Cause :", e.cause.code || "", e.cause.message || e.cause);
+});
