@@ -91,9 +91,9 @@ const scenariosLocaux = [
         etapes: [
             'Greet the customer and ask what they want.',
             'Ask how much they want.',
-            'Give the price.',
+            'Tell the price.',
             'Ask if they want something else.',
-            'Give the total price.',
+            'Tell the total price.',
             'Take the payment and say goodbye.',
         ],
     },
@@ -114,7 +114,7 @@ const scenariosLocaux = [
             'Greet the customer and ask the arrival and departure dates.',
             'Ask how many people.',
             'Ask which room they want (single, double or suite).',
-            'Give the price.',
+            'Tell the price.',
             'Ask how they want to pay.',
             'Confirm the booking and say goodbye.',
         ],
@@ -167,15 +167,15 @@ const scenariosLocaux = [
     // ════════ ALLEMAND ════════
     {
         langue: 'Allemand', titre: 'Acheter des billets de train', horsLigne: true,
-        promptLocal: 'You are a ticket seller at Berlin central station. Trains go to Munich, Hamburg, Cologne and Frankfurt. A one-way ticket to Munich costs 90 euros in second class and 150 euros in first class. Return tickets cost double.',
+        promptLocal: 'You are a ticket seller at Berlin central station. One-way prices in second class: Munich 90 euros, Frankfurt 85 euros, Hamburg 50 euros, Cologne 80 euros. First class costs 60 euros more. A return ticket costs double. Trains leave every hour.',
         etapes: [
             'Greet the traveller and ask where they want to go.',
             'Ask the day and the time.',
             'Ask if it is one way or return.',
             'Ask which class (first or second).',
-            'Give the price.',
-            'Take the payment.',
-            'Give the platform number and say goodbye.',
+            'Tell the price for this city and this class.',
+            'Ask how they want to pay, and take the payment.',
+            'Tell the traveller the platform number yourself (for example: platform 5) and say goodbye.',
         ],
     },
     {

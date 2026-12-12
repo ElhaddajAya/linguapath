@@ -125,7 +125,7 @@ const FAUTES_FREQUENTES = {
     },
     'Allemand': {
         explication: 'Umlaut manquant',
-        mots: { munchen: 'München', koln: 'Köln', dusseldorf: 'Düsseldorf', nurnberg: 'Nürnberg', fur: 'für', uber: 'über', mude: 'müde', fruhstuck: 'Frühstück', naturlich: 'natürlich', zuruck: 'zurück', spater: 'später', ungefahr: 'ungefähr' },
+        mots: { ruckfahrt: 'Rückfahrt', fruh: 'früh', munchen: 'München', koln: 'Köln', dusseldorf: 'Düsseldorf', nurnberg: 'Nürnberg', fur: 'für', uber: 'über', mude: 'müde', fruhstuck: 'Frühstück', naturlich: 'natürlich', zuruck: 'zurück', spater: 'später', ungefahr: 'ungefähr' },
     },
 }
 
@@ -168,7 +168,7 @@ function chercherFautesFrequentes(message, langue)
 // (le modèle se trompe parfois d'explication, ex : "il manque une tilde" pour "manchedo" → "manchego")
 const EXPLICATION_ACCENT = { 'Anglais': 'accent manquant', 'Espagnol': 'accent manquant', 'Français': 'accent manquant', 'Allemand': 'Umlaut manquant' }
 const EXPLICATION_ORTHOGRAPHE = { 'Anglais': 'orthographe', 'Espagnol': 'orthographe', 'Français': 'orthographe', 'Allemand': 'orthographe' }
-const EXPLICATION_MAJUSCULE = { 'Espagnol': 'majuscule', 'Français': 'majuscule', 'Allemand': 'les noms prennent une majuscule' }
+const EXPLICATION_MAJUSCULE = { 'Espagnol': 'majuscule', 'Français': 'majuscule', 'Allemand': 'majuscule (les noms en prennent une)' }
 
 function corrigerExplication(e, langue)
 {
@@ -310,8 +310,10 @@ function changeSeulementLaForme(faux, correct, message)
     // Pas pour un seul mot : "i" → "I" reste une faute même si "I" est bien écrit ailleurs dans la phrase
     if (b.includes(' ') && (' ' + sansPonctuation(message) + ' ').includes(' ' + b + ' ')) return true
 
-    // Majuscule du tout premier mot du message : on l'ignore...
-    const auDebutDuMessage = sansPonctuation(message).startsWith(a)
+    // Majuscule du premier mot d'une phrase (début du message, ou après . ! ?) : on l'ignore...
+    // ex : "Ja. ich zahle bar" → "ich" n'est pas une vraie faute de langue
+    const debutsDePhrase = (message || '').split(/[.!?¡¿]+/).map(p => sansPonctuation(p))
+    const auDebutDuMessage = debutsDePhrase.some(p => p && p.startsWith(a))
     const memeSaufPremiereLettre = a.slice(1) === b.slice(1) && a[0]?.toLowerCase() === b[0]?.toLowerCase()
     if (auDebutDuMessage && memeSaufPremiereLettre)
     {
@@ -504,6 +506,7 @@ ${etapes.length ? `
 ### STEPS OF THE SCENE
 ${etapes.map((e, i) => `${i + 1}. ${e}`).join('\n')}
 Read the conversation, find the first step that is not done yet, and do only that step.
+If all the steps are done (you already said goodbye), just say goodbye again in a few words: never start the scene again.
 ` : ''}
 ### RULES
 1. Speak only ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}, as your character, with correct punctuation and accents. Never correct the learner.
@@ -548,13 +551,14 @@ Reply only in JSON: {"learner_answers":["...","...","..."]}`
 async function repondreEnPersonnage(message, historique, scenario, niveau, langueEN, estLangueNonLatine)
 {
     // On enlève les lignes "💡 Correction" de l'historique (sinon le modèle les recopie)
-    // et on garde seulement les 6 derniers messages : un petit modèle se perd dans un long historique
+    // et on garde les 12 derniers messages (assez pour se souvenir de toute une scène A1-B1,
+    // pas trop pour un petit modèle ; avec 6, il oubliait la destination et recommençait après l'au revoir)
     const historiqueCourt = (historique || []).map(m => ({
         ...m,
         contenu: m.role === 'user'
             ? m.contenu
             : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
-    })).slice(-6)
+    })).slice(-12)
 
     // Question posée au tour d'avant (pour repérer une boucle)
     const repliquePrecedente = [...historiqueCourt].reverse().find(m => m.role === 'assistant')?.contenu || ''
