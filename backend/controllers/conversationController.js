@@ -27,6 +27,26 @@ const sauvegarderConversation = async (req, res) =>
         const langueUser = req.user.langues?.find(l => l.langue === scenario.langue)
         const niveauUser = langueUser?.niveau || 'A1'
 
+        // Protection contre les doublons : si la même conversation vient d'être enregistrée
+        // (même utilisateur, même scénario, même nombre de messages, même dernier message,
+        // il y a moins de 10 minutes), on renvoie celle qui existe au lieu d'en créer une nouvelle.
+        const dernierMessage = messages[messages.length - 1]?.contenu
+        const dejaEnregistree = await Conversation.findOne({
+            userId: req.user._id,
+            scenarioId,
+            createdAt: { $gte: new Date(Date.now() - 10 * 60 * 1000) },
+            [`messages.${messages.length - 1}.contenu`]: dernierMessage,
+            [`messages.${messages.length}`]: { $exists: false },
+        })
+        if (dejaEnregistree)
+        {
+            return res.status(200).json({
+                message: 'Conversation déjà sauvegardée',
+                conversationId: dejaEnregistree._id,
+                dejaEnregistree: true,
+            })
+        }
+
         // Créer et sauvegarder la conversation
         const conversation = new Conversation({
             userId: req.user._id,

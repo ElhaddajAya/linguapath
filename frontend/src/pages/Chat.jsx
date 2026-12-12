@@ -293,6 +293,9 @@ export default function Chat() {
   const [debutAt] = useState(Date.now());
   const [scenario, setScenario] = useState(null);
   const [historique, setHistorique] = useState([]);
+  // true pendant l'enregistrement → le bouton "Terminer" est désactivé
+  const [sauvegardeEnCours, setSauvegardeEnCours] = useState(false);
+  const sauvegardeEnCoursRef = useRef(false);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingScenario, setLoadingScenario] = useState(true);
@@ -549,6 +552,12 @@ export default function Chat() {
   };
 
   const terminerConversation = async () => {
+    // Un seul enregistrement : on ignore les clics suivants sur "Terminer"
+    // (avant, chaque clic créait une nouvelle conversation dans l'historique)
+    if (sauvegardeEnCoursRef.current) return;
+    sauvegardeEnCoursRef.current = true;
+    setSauvegardeEnCours(true);
+
     const messagesUser = historique.filter((m) => m.role === "user");
 
     if (messagesUser.length === 0) {
@@ -559,6 +568,7 @@ export default function Chat() {
     try {
       const duree = Math.floor((Date.now() - debutAt) / 1000);
       let conversationId = null;
+      let dejaEnregistreeBackend = false;
 
       if (resumeId && historique.length > originalMessageCount) {
         await api.put(`/conversations/${resumeId}`, {
@@ -573,11 +583,14 @@ export default function Chat() {
           duree,
         });
         conversationId = res.data.conversationId;
+        dejaEnregistreeBackend = Boolean(res.data.dejaEnregistree);
       }
 
+      // déjà enregistrée (doublon refusé par le backend) → pas besoin de refaire l'extraction
+      const dejaEnregistree = dejaEnregistreeBackend;
       const nouveauxMessages = historique.slice(originalMessageCount);
 
-      if (nouveauxMessages.length > 0) {
+      if (nouveauxMessages.length > 0 && !dejaEnregistree) {
         api
           .post("/learning-log/extraire", {
             conversationId,
@@ -672,10 +685,12 @@ export default function Chat() {
         </div>
         <button
           onClick={terminerConversation}
+          disabled={sauvegardeEnCours}
           className='px-4 py-1.5 rounded-xl text-xs font-semibold
-               text-warm-600 border border-warm-200 hover:bg-warm-100 transition-colors'
+               text-warm-600 border border-warm-200 hover:bg-warm-100 transition-colors
+               disabled:opacity-50 disabled:cursor-wait'
         >
-          {t("chat.end")}
+          {sauvegardeEnCours ? "..." : t("chat.end")}
         </button>
       </div>
 
