@@ -10,7 +10,7 @@
 // Version "mot par mot" (POST /api/chat/stream, SCRUM-14) :
 //   - la correction tourne en parallèle (comme avant)
 //   - la réplique est demandée en TEXTE SIMPLE et envoyée au frontend petit à petit
-//   - les 3 suggestions sont demandées juste après, dans un petit appel JSON séparé
+//   - les 3 suggestions sont demandées juste après (appel suggestionsSeules)
 
 const Scenario = require('../models/Scenario')
 const { envoyerMessage, envoyerMessageStream } = require('../services/aiService')
@@ -182,7 +182,7 @@ function corrigerExplication(e, langue)
     {
         return { ...e, explication: '« I » prend toujours une majuscule' }
     }
-    const sansAccents = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    const sansAccents = t => t.normalize('NFD').replace(/[̀-ͯ]/g, '')
     if (e.faux !== e.correct && sansAccents(e.faux) === sansAccents(e.correct) && EXPLICATION_ACCENT[langue])
     {
         return { ...e, explication: EXPLICATION_ACCENT[langue] }
@@ -253,15 +253,6 @@ const SCHEMA_SUGGESTIONS = {
     required: ['learner_answers'],
 }
 
-// Schéma pour l'appel "suggestions seules" (version mot par mot)
-const SCHEMA_SUGGESTIONS = {
-    type: 'object',
-    properties: {
-        suggestions: { type: 'array', items: { type: 'string' }, minItems: 3, maxItems: 3 },
-    },
-    required: ['suggestions'],
-}
-
 // ── Lire un JSON même s'il est un peu "sale" (balises ```json, texte autour...) ──
 const VALID_ESCAPES = new Set(['"', '\\', '/', 'b', 'f', 'n', 'r', 't', 'u'])
 function repairJson(str)
@@ -312,7 +303,7 @@ function sansPonctuation(texte)
 // ── Version "pour chercher" : en plus, minuscules et sans accents ──
 function pourChercher(texte)
 {
-    return sansPonctuation(texte).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    return sansPonctuation(texte).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 }
 
 // ── Est-ce que la "correction" ne change que la forme (ponctuation ou majuscule du début) ? ──
@@ -523,47 +514,11 @@ function nettoyerSuggestions(suggestions, dejaDit, repliquePersonnage = '')
 }
 
 // ── Appel 2 : la réplique du personnage + 3 suggestions ─────────
-<<<<<<< HEAD
-
-// Les règles du personnage, communes à la version normale et à la version mot par mot
-function reglesDuPersonnage(scenario, niveau, langueEN, estLangueNonLatine)
-{
-    return `${scenario.systemPrompt}
-
-You play this character in a role-play with a ${langueEN} learner (level ${niveau}).
-${scenario.description ? `The learner's role (written in French): "${scenario.description}"\n` : ''}Rules:
-- Answer ONLY as your character, in ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}. Never speak as the learner and never repeat the learner's message.
-- Level ${niveau}: ${niveauInstructions[niveau] || niveauInstructions['A1']}
-- Read the learner's last message carefully and use what they said. Never ask again for information they already gave.
-- Move the scene forward (next step of the situation). Do not just repeat or sum up what the learner said.
-- If the learner asks a question, answer it first with a real answer (e.g. recommend something), then you can ask your question.
-- Follow exactly what the learner asks for (product, quantity...). Do not turn their request into something else, and do not repeat their request back as a question.
-- Write with the correct punctuation and accents of ${langueEN} (e.g. Spanish "¿...?" and "¡...!").
-- Keep it short (1 to 3 sentences). Always end with ONE short question that moves the scene on (what else, how many, the price, paying...), so the learner knows what to answer. Only one question per reply.
-- Do not correct the learner's mistakes (another tool does it).
-- If the learner goes off topic, kindly bring the conversation back to the scene.`
-}
-
-// Les règles des 3 suggestions, communes aux deux versions
-function reglesDesSuggestions(niveau, langueEN)
-{
-    return `- "suggestions" = 3 short sentences (5 to 10 words, level ${niveau}, in ${langueEN}) that the LEARNER could say to answer YOUR reply.
-  The learner is NOT you: write them as the learner, about the learner ("I...", "My..."). No contradiction with what the learner already said.
-  Example in a doctor scene: the doctor asks "Have you had any fever?"
-  Good suggestions (the patient answers): "Yes, I have a mild fever." / "No, I don't have a fever." / "I'm not sure, I feel hot."
-  Bad suggestions (the doctor speaks): "Have you noticed any nausea?" / "I will prescribe paracetamol."
-  Same in a shop: the seller asks "What would you like?" → good: "Two apples, please." / bad: "How many apples do you want?" `
-}
-
-// On enlève les lignes "💡 Correction" de l'historique,
-// sinon le modèle a tendance à les recopier dans ses répliques
-function nettoyerHistorique(historique)
-{
-    return (historique || []).map(m => ({
-=======
 // Prompt court et toujours dans le même ordre : RÔLE → ÉTAPES → RÈGLES → SUGGESTIONS → EXEMPLE → FORMAT.
 // Un petit modèle suit mieux quelques règles claires et un exemple qu'une longue liste de règles.
-function construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite)
+// texteSeul = true → version mot par mot : la réplique en texte simple, sans JSON ni suggestions
+// (un JSON ne peut pas s'afficher proprement mot par mot ; les suggestions sont demandées après)
+function construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite, texteSeul = false)
 {
     const limite = LIMITES_NIVEAU[niveau] || LIMITES_NIVEAU['A1']
     // version locale si elle existe, sinon le prompt d'origine du scénario
@@ -587,7 +542,12 @@ If all the steps are done (you already said goodbye), just say goodbye again in 
 4. End with ONE short question that leads to the next step (except when you say goodbye).
 5. If the learner goes off topic, say so kindly in one sentence and go back to the scene.
 ${questionInterdite ? `You already asked "${questionInterdite}". Do NOT ask it again: go to the next step.\n` : ''}
-### LEARNER ANSWERS
+${texteSeul ? `### EXAMPLE (a waiter, level A2 — in English only to show the format; you speak ${langueEN})
+Learner: "I want the chicken, please."
+Good choice! What would you like to drink?
+
+### FORMAT
+Reply with your character's words only, in plain text: no JSON, no quotes, no name or label before the text.` : `### LEARNER ANSWERS
 "learner_answers" = 3 short answers that the LEARNER could say to YOU (the learner speaks, not you): they answer your question, in ${langueEN}, level ${niveau}, 3 different ideas, never something the learner already said. Never copy your own question.
 If your reply has no question (for example you answered the learner or said goodbye), give 3 things the learner could say next: thank you, a new question, or goodbye.
 
@@ -596,7 +556,7 @@ Learner: "I want the chicken, please."
 {"reponse":"Good choice! What would you like to drink?","learner_answers":["A glass of water, please.","An orange juice, please.","Nothing, thank you."]}
 
 ### FORMAT
-Reply only in JSON: {"reponse":"...","learner_answers":["...","...","..."]}`
+Reply only in JSON: {"reponse":"...","learner_answers":["...","...","..."]}`}`
 }
 
 // ── Appel de secours : seulement les suggestions, du point de vue de l'apprenant ──
@@ -627,38 +587,15 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
     // et on garde les 12 derniers messages (assez pour se souvenir de toute une scène A1-B1,
     // pas trop pour un petit modèle ; avec 6, il oubliait la destination et recommençait après l'au revoir)
     const historiqueCourt = (historique || []).map(m => ({
->>>>>>> a17c5274e8284b2a78c162c46f07740b49ecbdc2
         ...m,
         contenu: m.role === 'user'
             ? m.contenu
             : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
-<<<<<<< HEAD
-    }))
-}
-
-// Version normale (/chat/message) : réplique + suggestions dans le même JSON
-async function repondreEnPersonnage(message, historique, scenario, niveau, langueEN, estLangueNonLatine)
-{
-    const systemPrompt =
-        `${reglesDuPersonnage(scenario, niveau, langueEN, estLangueNonLatine)}
-${reglesDesSuggestions(niveau, langueEN)}
-Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
-
-    const brut = await envoyerMessage(
-        systemPrompt,
-        nettoyerHistorique(historique),
-        message,
-        0.7,                  // température moyenne → réponses naturelles mais pas folles
-        'gpt-4o-mini',
-        { format: SCHEMA_REPONSE, maxTokens: 300 }
-    )
-=======
     })).slice(-12)
 
     // Question posée au tour d'avant (pour repérer une boucle)
     const repliquePrecedente = [...historiqueCourt].reverse().find(m => m.role === 'assistant')?.contenu || ''
     const questionAvant = derniereQuestion(repliquePrecedente)
->>>>>>> a17c5274e8284b2a78c162c46f07740b49ecbdc2
 
     // Un appel au modèle → { reponse, suggestions } ou null si le JSON est illisible
     const appeler = async (questionInterdite) =>
@@ -701,55 +638,38 @@ Reply only in JSON: {"reponse":"...","suggestions":["...","...","..."]}`
     return { reponse, suggestions }
 }
 
-// Version mot par mot (/chat/stream) : seulement la réplique, en texte simple
-// (un JSON ne peut pas s'afficher proprement mot par mot)
+// ── Appel 2, version MOT PAR MOT (POST /api/chat/stream) ──
+// Même prompt que repondreEnPersonnage, mais en texte simple, envoyé morceau par morceau.
+// onMorceau(texte) est appelé à chaque nouveau bout de la réplique.
+// Différences avec la version normale :
+//   - pas de 2e essai si la question est répétée (le texte est déjà affiché à l'écran)
+//   - raccourcir() est appliqué à la fin : le texte final (sauvegardé) respecte la longueur du niveau
 async function repondreEnPersonnageStream(message, historique, scenario, niveau, langueEN, estLangueNonLatine, onMorceau)
 {
-    const systemPrompt =
-        `${reglesDuPersonnage(scenario, niveau, langueEN, estLangueNonLatine)}
-Reply with your character's words only, in plain text: no JSON, no quotes, no name or label before the text.`
+    // Même historique que la version normale : sans les lignes 💡, 12 derniers messages
+    const historiqueCourt = (historique || []).map(m => ({
+        ...m,
+        contenu: m.role === 'user'
+            ? m.contenu
+            : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
+    })).slice(-12)
 
+    // 1. La réplique, en texte simple, envoyée mot par mot
     const texte = await envoyerMessageStream(
-        systemPrompt,
-        nettoyerHistorique(historique),
+        construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, null, true),
+        historiqueCourt,
         message,
-        onMorceau,           // appelé à chaque nouveau bout de texte
-        0.7,
+        onMorceau,
+        0.6,                  // même température que la version normale
         { maxTokens: 200 }
     )
-    return texte.trim()
-}
+    const reponse = raccourcir((texte || '').trim(), niveau)
 
-// Version mot par mot : les 3 suggestions, demandées APRÈS la réplique
-async function genererSuggestions(message, reponsePersonnage, scenario, niveau, langueEN)
-{
-    const systemPrompt =
-        `You help a ${langueEN} learner (level ${niveau}) in a role-play.
-${scenario.description ? `The learner's role (written in French): "${scenario.description}"\n` : ''}Rules:
-${reglesDesSuggestions(niveau, langueEN)}
-Reply only in JSON: {"suggestions":["...","...","..."]}`
+    // 2. Les suggestions, demandées après (même appel et même nettoyage que la "protection 4")
+    const dejaDit = (historique || []).filter(m => m.role === 'user').map(m => m.contenu).concat(message)
+    const suggestions = nettoyerSuggestions(await suggestionsSeules(reponse, scenario, niveau, langueEN), dejaDit, reponse)
 
-    const messagePourModele =
-        `Learner's last message: "${message}"\nCharacter's reply (YOUR reply): "${reponsePersonnage}"`
-
-    try
-    {
-        const brut = await envoyerMessage(
-            systemPrompt,
-            [],
-            messagePourModele,
-            0.7,
-            'gpt-4o-mini',
-            { format: SCHEMA_SUGGESTIONS, maxTokens: 200 }
-        )
-        const json = lireJSON(brut)
-        return Array.isArray(json?.suggestions) ? json.suggestions.slice(0, 3) : []
-    } catch (err)
-    {
-        // Pas grave : la conversation continue sans suggestions
-        console.warn('Suggestions impossibles :', err.message)
-        return []
-    }
+    return { reponse, suggestions }
 }
 
 // ── POST /api/chat/message ──
@@ -812,7 +732,6 @@ const envoyerMessageChat = async (req, res) =>
     }
 }
 
-<<<<<<< HEAD
 // ── POST /api/chat/stream : comme /chat/message, mais la réplique arrive MOT PAR MOT ──
 // Le serveur envoie une ligne JSON par événement :
 //   {"type":"corrections","data":[...]}   les fautes (peut arriver à tout moment)
@@ -870,17 +789,14 @@ const envoyerMessageChatStream = async (req, res) =>
             return corrections
         })
 
-        // 2. La réplique du personnage, envoyée mot par mot
-        const reponse = await repondreEnPersonnageStream(
+        // 2. La réplique (mot par mot) puis les suggestions
+        const { reponse, suggestions } = await repondreEnPersonnageStream(
             message, historique, scenario, niveauUser, langueEN, estLangueNonLatine,
             (morceau) => envoyer({ type: 'morceau', texte: morceau })
         )
-
-        // 3. Les suggestions, une fois la réplique terminée
-        const suggestions = await genererSuggestions(message, reponse, scenario, niveauUser, langueEN)
         envoyer({ type: 'suggestions', data: suggestions })
 
-        // 4. J'attends la fin de la correction, puis j'envoie le texte complet (même format qu'avant)
+        // 3. J'attends la fin de la correction, puis j'envoie le texte complet (même format qu'avant)
         const corrections = await promesseCorrections
         const lignesCorrection = corrections.map(e => `💡 Correction : "${e.faux}" → "${e.correct}" — ${e.explication}`)
         const reponseIA = lignesCorrection.length
@@ -898,7 +814,4 @@ const envoyerMessageChatStream = async (req, res) =>
     }
 }
 
-module.exports = { envoyerMessageChat, envoyerMessageChatStream, filtrerCorrections, chercherFautesFrequentes, corrigerExplication }
-=======
-module.exports = { envoyerMessageChat, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }
->>>>>>> a17c5274e8284b2a78c162c46f07740b49ecbdc2
+module.exports = { envoyerMessageChat, envoyerMessageChatStream, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }
