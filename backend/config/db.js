@@ -8,7 +8,7 @@ const connectDB = async () =>
     await mongoose.connect(process.env.MONGO_URI, {
       serverSelectionTimeoutMS: 5000, // timeout si Atlas ne répond pas en 5s
     })
-    console.log('MongoDB Atlas connecté ✅')
+    console.log(`MongoDB connecté ✅ (${mongoose.connection.host})`)
   } catch (err)
   {
     console.error('Erreur MongoDB :', err.message)

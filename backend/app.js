@@ -87,9 +87,37 @@ const adminRoutes = require('./routes/adminRoutes')
 app.use('/api/admin', adminRoutes)
 
 // ── Route de santé ───────────────────────────────────────────────
-app.get('/', (req, res) =>
+app.get('/api/sante', (req, res) =>
 {
   res.json({ message: 'LinguaPath Backend is running ✅' })
 })
+
+// ── Interface (version hors ligne) ───────────────────────────────
+// Si le frontend a été construit (npm run build → frontend/dist),
+// le backend le sert lui-même : un seul port pour toute l'application,
+// les apprenants ouvrent simplement http://<serveur>:<port> dans leur navigateur.
+const path = require('path')
+const fs = require('fs')
+const DOSSIER_INTERFACE = process.env.FRONTEND_DIST || path.join(__dirname, '..', 'frontend', 'dist')
+
+if (fs.existsSync(path.join(DOSSIER_INTERFACE, 'index.html')))
+{
+  // les fichiers JS, CSS, images...
+  app.use(express.static(DOSSIER_INTERFACE))
+
+  // toutes les autres pages (/chat, /quiz...) → index.html, c'est React qui gère la navigation
+  app.use((req, res, next) =>
+  {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) return next()
+    res.sendFile(path.join(DOSSIER_INTERFACE, 'index.html'))
+  })
+} else
+{
+  // pas d'interface construite (ex : Render) → simple message comme avant
+  app.get('/', (req, res) =>
+  {
+    res.json({ message: 'LinguaPath Backend is running ✅' })
+  })
+}
 
 module.exports = app

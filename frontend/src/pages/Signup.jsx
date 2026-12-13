@@ -6,7 +6,9 @@ import { useLangue } from "../contexts/LangueContext";
 // J'importe le mode hors ligne pour savoir si je dois cacher le bouton Google
 import { OFFLINE_MODE } from "../config";
 
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+// En développement : le backend est sur le port 5000.
+// Une fois construit (version hors ligne) : l'interface est servie par le backend lui-même → même adresse ("").
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ?? (import.meta.env.DEV ? "http://localhost:5000" : "");
 
 export default function Signup() {
   const navigate = useNavigate();

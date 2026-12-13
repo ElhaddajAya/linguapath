@@ -5,6 +5,9 @@ const passport      = require('passport')
 const GoogleStrategy = require('passport-google-oauth20').Strategy
 const User          = require('../models/User')
 
+// Connexion Google seulement si les identifiants existent dans .env
+// (hors ligne il n'y a ni internet ni Google : on saute cette partie, sinon le serveur plante)
+if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET)
 passport.use(new GoogleStrategy(
   {
     clientID:     process.env.GOOGLE_CLIENT_ID,
@@ -59,6 +62,7 @@ passport.use(new GoogleStrategy(
     }
   }
 ))
+else console.log('Connexion Google désactivée (pas de GOOGLE_CLIENT_ID)')
 
 passport.serializeUser((user, done) => done(null, user._id))
 passport.deserializeUser(async (id, done) => {

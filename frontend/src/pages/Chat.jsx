@@ -87,7 +87,9 @@ function LinguaPathAvatar() {
 // ──────────────────────────────────────
 // Avatar Utilisateur
 // ──────────────────────────────────────
-const BACKEND_URL = import.meta.env.VITE_BACKEND_URL || "http://localhost:5000";
+// En développement : le backend est sur le port 5000.
+// Une fois construit (version hors ligne) : l'interface est servie par le backend lui-même → même adresse ("").
+const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ?? (import.meta.env.DEV ? "http://localhost:5000" : "");
 
 function resolveAvatarUrl(avatar) {
   if (!avatar) return null;
