@@ -8,33 +8,21 @@ import { useNavigate } from "react-router-dom";
 import api from "../services/api";
 import Logo from "../components/Logo";
 import { useLangue } from "../contexts/LangueContext";
-
-const LANGUES = [
-  "Anglais",
-  "Espagnol",
-  "Français",
-  "Allemand",
-  "Coréen",
-  "Japonais",
-  "Chinois",
-  "Arabe",
-];
-
-const LANGUE_EMOJI = {
-  Anglais: "🇬🇧",
-  Espagnol: "🇪🇸",
-  Français: "🇫🇷",
-  Allemand: "🇩🇪",
-  Coréen: "🇰🇷",
-  Japonais: "🇯🇵",
-  Chinois: "🇨🇳",
-  Arabe: "🇸🇦",
-};
+// SCRUM-31 : drapeaux, noms des langues (FR/EN) et liste des langues à proposer
+import {
+  LANGUE_EMOJI,
+  nomLangue,
+  languesAApprendre,
+  texteSelonLangue,
+} from "../i18n/langues";
 
 export default function Quiz() {
   const navigate = useNavigate();
-  // t() = fonction de traduction du contexte LangueContext
-  const { t } = useLangue();
+  // t() = fonction de traduction ; langueInterface = 'fr' ou 'en' (bouton FR / EN)
+  const { t, langue: langueInterface } = useLangue();
+
+  // Langues proposées : hors ligne → seulement 4, et jamais la langue de l'interface
+  const LANGUES = languesAApprendre(langueInterface);
 
   const [etape, setEtape] = useState("langue");
   const [langue, setLangue] = useState("");
@@ -149,7 +137,9 @@ export default function Quiz() {
                 className='flex flex-col items-center gap-2 p-4 bg-white rounded-2xl border border-warm-200 shadow-soft hover:border-orange-300 hover:shadow-card transition-all disabled:opacity-50 cursor-pointer'
               >
                 <span className='text-3xl'>{LANGUE_EMOJI[l]}</span>
-                <span className='text-sm font-medium text-warm-700'>{l}</span>
+                <span className='text-sm font-medium text-warm-700'>
+                  {nomLangue(l, langueInterface)}
+                </span>
               </button>
             ))}
           </div>
@@ -164,6 +154,22 @@ export default function Quiz() {
   if (etape === "questions") {
     const question = questions[indexCourant];
     const progression = (indexCourant / questions.length) * 100;
+
+    // Interface en anglais → question et options en anglais (questionEn / optionsEn), si elles existent.
+    // Sinon on garde le français. Les options anglaises doivent être dans le MÊME ordre que les
+    // options françaises (la bonne réponse est un numéro : 0, 1, 2 ou 3).
+    const texteQuestion = texteSelonLangue(
+      question.question,
+      question.questionEn,
+      langueInterface,
+    );
+    const optionsAnglaisOk =
+      Array.isArray(question.optionsEn) &&
+      question.optionsEn.length === question.options.length;
+    const optionsAffichees =
+      langueInterface === "en" && optionsAnglaisOk
+        ? question.optionsEn
+        : question.options;
 
     return (
       <div className='min-h-screen bg-warm-50 flex flex-col items-center justify-center px-6 py-10'>
@@ -190,16 +196,16 @@ export default function Quiz() {
           {/* Card question */}
           <div className='bg-white rounded-2xl border border-warm-200 shadow-card p-8 mb-4'>
             <span className='inline-block text-xs font-semibold text-orange-600 bg-orange-50 px-3 py-1 rounded-full mb-4'>
-              {LANGUE_EMOJI[langue]} {langue}
+              {LANGUE_EMOJI[langue]} {nomLangue(langue, langueInterface)}
             </span>
 
             <h2 className='text-lg font-semibold text-warm-900 mb-6'>
-              {question.question}
+              {texteQuestion}
             </h2>
 
             {/* Options A B C D */}
             <div className='flex flex-col gap-3'>
-              {question.options.map((option, i) => (
+              {optionsAffichees.map((option, i) => (
                 <button
                   key={i}
                   onClick={() => setReponseSelectionnee(i)}
@@ -280,7 +286,7 @@ export default function Quiz() {
           </div>
 
           <h1 className='text-2xl font-semibold text-warm-900 mb-2'>
-            {t("quiz.yourLevel")} {langue}
+            {t("quiz.yourLevel")} {nomLangue(langue, langueInterface)}
           </h1>
           <p className='text-warm-500 text-sm mb-8'>
             {descriptionNiveau[resultat.niveau]}

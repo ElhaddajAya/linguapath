@@ -7,25 +7,15 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import Navbar from "../components/NavBar";
 import api from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
+// SCRUM-31 : drapeaux, noms des langues (FR/EN) et textes des scénarios en anglais
+import { LANGUE_EMOJI, nomLangue, texteSelonLangue } from "../i18n/langues";
 
 export default function Scenarios() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const user = JSON.parse(localStorage.getItem("user") || "{}");
-  // t() = fonction de traduction du contexte LangueContext
-  const { t } = useLangue();
-
-  // Emoji par langue
-  const LANGUE_EMOJI = {
-    Anglais: "🇬🇧",
-    Espagnol: "🇪🇸",
-    Français: "🇫🇷",
-    Allemand: "🇩🇪",
-    Coréen: "🇰🇷",
-    Japonais: "🇯🇵",
-    Chinois: "🇨🇳",
-    Arabe: "🇸🇦",
-  };
+  // t() = fonction de traduction ; langueInterface = 'fr' ou 'en' (bouton FR / EN)
+  const { t, langue: langueInterface } = useLangue();
 
   // Langue active — depuis l'URL ou la première langue de l'utilisateur
   const [langueActive, setLangueActive] = useState(
@@ -73,7 +63,7 @@ export default function Scenarios() {
             {t("scenarios.title")}
           </h1>
           <p className='text-warm-500 text-sm mt-1'>
-            {t("scenarios.level")} {langueActive} :{" "}
+            {t("scenarios.level")} {nomLangue(langueActive, langueInterface)} :{" "}
             <span className='font-semibold text-orange-600'>
               {niveauActuel}
             </span>
@@ -102,7 +92,7 @@ export default function Scenarios() {
                     : {}
                 }
               >
-                {LANGUE_EMOJI[l.langue]} {l.langue}
+                {LANGUE_EMOJI[l.langue]} {nomLangue(l.langue, langueInterface)}
                 <span
                   className={`text-xs px-1.5 py-0.5 rounded-full
                   ${
@@ -159,10 +149,15 @@ export default function Scenarios() {
                 {/* Titre + description */}
                 <div>
                   <h3 className='font-semibold text-warm-900 mb-1'>
-                    {scenario.titre}
+                    {/* titreEn / descriptionEn : version anglaise, sinon le français */}
+                    {texteSelonLangue(scenario.titre, scenario.titreEn, langueInterface)}
                   </h3>
                   <p className='text-sm text-warm-500 leading-relaxed'>
-                    {scenario.description}
+                    {texteSelonLangue(
+                      scenario.description,
+                      scenario.descriptionEn,
+                      langueInterface,
+                    )}
                   </p>
                 </div>
 

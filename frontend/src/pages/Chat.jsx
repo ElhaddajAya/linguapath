@@ -165,7 +165,12 @@ function Message({ msg, langue, userAvatar, userNom }) {
     }
     setLoading(true);
     try {
-      const res = await api.post("/traduction", { texte: msg.contenu, langue });
+            // langueCible = langue de l'interface ('fr' ou 'en') → la traduction suit le bouton FR / EN
+      const res = await api.post("/traduction", {
+        texte: msg.contenu,
+        langue,
+        langueCible: langueInterface,
+      });
       setData({
         romanisation: res.data.romanisation,
         traduction: res.data.traduction,
@@ -284,8 +289,8 @@ function Message({ msg, langue, userAvatar, userNom }) {
 export default function Chat() {
   const { scenarioId } = useParams();
   const navigate = useNavigate();
-  // t() = fonction de traduction du contexte LangueContext
-  const { t } = useLangue();
+    // t() = fonction de traduction ; langueInterface = 'fr' ou 'en' (bouton FR / EN)
+  const { t, langue: langueInterface } = useLangue();
 
   // ── Infos utilisateur depuis localStorage ──
   const storedUser = JSON.parse(localStorage.getItem("user") || "{}");
@@ -538,7 +543,12 @@ export default function Chat() {
     const enriched = await Promise.all(
       suggestions.map(async (texte) => {
         try {
-          const res = await api.post("/traduction", { texte, langue });
+                    // traduction des suggestions vers la langue de l'interface
+          const res = await api.post("/traduction", {
+            texte,
+            langue,
+            langueCible: langueInterface,
+          });
           return {
             texte,
             roman: LANGUES_NON_LATINES.includes(langue)
