@@ -21,7 +21,13 @@ app.use(express.json())
 
 // ── Rate Limiting ────────────────────────────────────────────────
 // Limite générale — toutes les routes /api
+// Hors ligne (modèle local, AI_PROVIDER=local) : rien n'est payant, et toute une classe
+// peut arriver par la même adresse → les limites générales et du chat bloqueraient les apprenants.
+// On les saute dans ce cas (la limite sur la connexion reste, contre le brute force).
+const horsLigne = () => process.env.AI_PROVIDER === 'local'
+
 const limiterGeneral = rateLimit({
+  skip: horsLigne,
   windowMs: 15 * 60 * 1000, // fenêtre de 15 minutes
   max: 200,                  // max 200 requêtes par IP
   message: { message: 'Trop de requêtes. Réessayez dans quelques minutes.' },
@@ -29,6 +35,7 @@ const limiterGeneral = rateLimit({
 
 // Limite stricte — le chat appelle OpenAI (payant)
 const limiterChat = rateLimit({
+  skip: horsLigne,
   windowMs: 10 * 60 * 1000, // fenêtre de 10 minutes
   max: 40,                   // max 40 messages par IP
   message: { message: 'Trop de messages. Patiente quelques minutes.' },
