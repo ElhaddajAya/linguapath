@@ -566,7 +566,7 @@ ${etapes.length ? `
 ${etapes.map((e, i) => `${i + 1}. ${e}`).join('\n')}
 The steps are only a guide for you. The learner is free: if they ask something else, change the order or add details, follow them.
 Otherwise, find the first step that is not done yet and do only that step.
-A step is done only when the learner answered it. If the learner did not answer your last question, answer them first, then ask your question again.
+A step is done when the learner answered it, or when the learner already gave this information before you asked (example: they already said the city, so never ask "where do you want to go?"). Never ask again for something the learner already said. If the learner did not answer your last question, answer them first, then ask your question again.
 If all the steps are done (you already said goodbye), just say goodbye again in a few words: never start the scene again.
 ` : ''}
 ### RULES
