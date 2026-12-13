@@ -533,21 +533,25 @@ export default function Chat() {
     setLoadingSuggestions(true);
     setSuggestionsData([]);
 
-    const enriched = [];
-    for (const texte of suggestions) {
-      try {
-        const res = await api.post("/traduction", { texte, langue });
-        enriched.push({
-          texte,
-          roman: LANGUES_NON_LATINES.includes(langue)
-            ? res.data.romanisation || ""
-            : "",
-          trad: res.data.traduction || "",
-        });
-      } catch {
-        enriched.push({ texte, roman: "", trad: "" });
-      }
-    }
+        // Je lance les 3 traductions EN MÊME TEMPS (avant : l'une après l'autre → 3 fois plus long)
+    // Promise.all attend que les 3 soient finies et garde le même ordre que les suggestions
+    const enriched = await Promise.all(
+      suggestions.map(async (texte) => {
+        try {
+          const res = await api.post("/traduction", { texte, langue });
+          return {
+            texte,
+            roman: LANGUES_NON_LATINES.includes(langue)
+              ? res.data.romanisation || ""
+              : "",
+            trad: res.data.traduction || "",
+          };
+        } catch {
+          // si une traduction échoue, j'affiche quand même la suggestion (sans traduction)
+          return { texte, roman: "", trad: "" };
+        }
+      }),
+    );
 
     setSuggestionsData(enriched);
     setLoadingSuggestions(false);
