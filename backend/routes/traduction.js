@@ -56,14 +56,11 @@ router.post('/', protect, async (req, res) =>
     const { texte: texteComplet, langue } = req.body
     if (!texteComplet) return res.status(400).json({ message: 'texte requis' })
 
-    // Les lignes "💡 Correction" sont déjà expliquées en français : on ne les traduit pas
-    // (le petit modèle les abîmait). On traduit seulement la réplique du personnage.
+    // Les lignes "💡 Correction" sont déjà en français et déjà affichées dans la bulle :
+    // on les enlève, et on traduit seulement la réplique du personnage.
     const lignes = texteComplet.split('\n')
-    const lignesCorrection = lignes.filter(l => l.trim().startsWith('💡'))
     const texte = lignes.filter(l => !l.trim().startsWith('💡')).join('\n').trim()
-    const remettreCorrections = (trad) => lignesCorrection.length
-        ? `${lignesCorrection.join('\n')}${trad ? '\n\n' + trad : ''}`
-        : trad
+    const remettreCorrections = (trad) => trad
     if (!texte) return res.json({ romanisation: '', traduction: remettreCorrections('') })
 
     const LANGUES_LATINES = ['Anglais', 'Espagnol', 'Français', 'Allemand']

@@ -438,9 +438,10 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","type":"..."}]}`
             .filter(e => e && e.type !== 'style')          // "style" = pas une vraie faute
             .map(e =>
             {
-                // un seul mot remplacé par un seul mot n'est pas un "mot manquant ou en trop" → orthographe
-                const unMot = t => !/\s/.test((t || '').trim())
-                const type = e.type === 'mot' && unMot(e.faux) && unMot(e.correct) ? 'orthographe' : e.type
+                // même nombre de mots des 2 côtés ("mit Kart" → "mit Karte") :
+                // aucun mot ne manque, c'est donc une faute d'orthographe
+                const nbMots = t => (t || '').trim().split(/\s+/).filter(Boolean).length
+                const type = e.type === 'mot' && nbMots(e.faux) === nbMots(e.correct) ? 'orthographe' : e.type
                 return { ...e, type, explication: LIBELLES_TYPE[type] || e.explication || 'faute' }
             })
     } catch (err)
@@ -469,6 +470,27 @@ function ressemblance(a, b)
     if (!A.size || !B.size) return 0
     const communs = [...A].filter(m => B.has(m)).length
     return communs / Math.min(A.size, B.size)
+}
+
+// Mots interrogatifs : si 2 questions en ont un et qu'il est différent, ce ne sont pas les mêmes questions
+// ("Wohin möchten Sie fahren?" ≠ "Wann möchten Sie fahren?")
+const MOTS_QUESTION = new Set([
+    'wohin', 'woher', 'wo', 'wann', 'was', 'wie', 'welche', 'welcher', 'welches', 'welchen', 'warum', 'wer',
+    'where', 'when', 'what', 'which', 'how', 'who', 'why',
+    'où', 'quand', 'quel', 'quelle', 'quels', 'quelles', 'comment', 'combien', 'pourquoi', 'qui', 'quoi',
+    'dónde', 'adónde', 'cuándo', 'qué', 'cuál', 'cómo', 'cuánto', 'cuánta', 'cuántos', 'cuántas', 'quién',
+])
+
+// Deux questions qui demandent la même chose ?
+function memeQuestion(a, b)
+{
+    const qa = [...motsDe(a)].filter(m => MOTS_QUESTION.has(m))
+    const qb = [...motsDe(b)].filter(m => MOTS_QUESTION.has(m))
+    if (qa.length && qb.length && !qa.some(m => qb.includes(m))) return false
+    // le dernier mot porte souvent le sens ("... to drink?" ≠ "... to eat?")
+    const dernier = t => [...motsDe(t)].pop()
+    if (dernier(a) !== dernier(b)) return false
+    return ressemblance(a, b) >= 0.75
 }
 
 // Couper un texte en phrases (marche aussi avec 。？！)
@@ -640,8 +662,11 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
         : historiqueNettoye
 
     // Question posée au tour d'avant (pour repérer une boucle)
-    const repliquePrecedente = [...historiqueCourt].reverse().find(m => m.role === 'assistant')?.contenu || ''
-    const questionAvant = derniereQuestion(repliquePrecedente)
+    // Toutes les questions déjà posées par le personnage (pour repérer une question reposée)
+    const questionsDejaPosees = historiqueNettoye
+        .filter(m => m.role === 'assistant')
+        .map(m => derniereQuestion(m.contenu))
+        .filter(Boolean)
 
     // Les questions posées par l'apprenant dans son message (ex : "Am Abend. Gibt es ein Restaurant im Zug?")
     // → on les rappelle au modèle, sinon il répond seulement à la 1re partie du message
@@ -666,11 +691,15 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
 
     let resultat = await appeler(null)
 
-    // Protection 3 : le personnage repose la même question qu'au tour d'avant → on régénère UNE fois
-    if (questionAvant && ressemblance(questionAvant, derniereQuestion(resultat.reponse)) >= 0.8)
+    // Protection 3 : le personnage repose une question déjà posée (même au début de la conversation,
+    // ex : "Möchten Sie etwas zu trinken?" alors que l'apprenant a déjà commandé) → on régénère UNE fois
+    const nouvelleQuestion = derniereQuestion(resultat.reponse)
+    const questionReposee = nouvelleQuestion &&
+        questionsDejaPosees.find(q => memeQuestion(q, nouvelleQuestion))
+    if (questionReposee)
     {
-        console.log('[chat] question répétée → nouvelle réponse')
-        resultat = await appeler(questionAvant)
+        console.log('[chat] question déjà posée → nouvelle réponse')
+        resultat = await appeler(questionReposee)
     }
 
     // Ce que l'apprenant a déjà dit (pour enlever les suggestions qui le répètent)

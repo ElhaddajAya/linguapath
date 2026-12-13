@@ -57,6 +57,7 @@ const sauvegarderConversation = async (req, res) =>
             niveau: niveauUser,
             messages,
             duree: duree || 0,
+            debutAt: new Date(Date.now() - (duree || 0) * 1000),   // début = fin - durée
             finAt: new Date(),
         })
 
