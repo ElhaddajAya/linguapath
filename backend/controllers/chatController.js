@@ -99,6 +99,7 @@ const EXEMPLES_CORRECTION = {
 
     'Espagnol': `"Quiero una paella, por favor." → {"erreurs":[]}
 "Si, me gusta." → {"erreurs":[{"faux":"Si","correct":"Sí","type":"accent"}]}
+"Sí, quiere un té. Es para mí." → {"erreurs":[{"faux":"quiere","correct":"quiero","type":"verbe"}]}
 "Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","type":"verbe"},{"faux":"mazanas","correct":"manzanas","type":"orthographe"},{"faux":"Tambien","correct":"También","type":"accent"}]}`,
 
     'Français': `"Je voudrais un café, s'il vous plaît." → {"erreurs":[]}
@@ -122,7 +123,7 @@ const FAUTES_FREQUENTES = {
     },
     'Espagnol': {
         explication: 'accent manquant',
-        mots: { tambien: 'también', aqui: 'aquí', despues: 'después', ademas: 'además', todavia: 'todavía', adios: 'adiós', facil: 'fácil', dificil: 'difícil', rapido: 'rápido' },
+        mots: { tambien: 'también', aqui: 'aquí', despues: 'después', ademas: 'además', todavia: 'todavía', adios: 'adiós', facil: 'fácil', dificil: 'difícil', rapido: 'rápido', jamon: 'jamón', cafe: 'café', menu: 'menú', azucar: 'azúcar', musica: 'música', telefono: 'teléfono' },
     },
     'Français': {
         explication: 'accent manquant',
@@ -366,6 +367,12 @@ function filtrerCorrections(erreurs, message)
             if (motsCorrect.length <= motsFaux.length) return true
             const ajoutes = motsCorrect.filter(m => !motsFaux.includes(m))
             return !ajoutes.every(m => (' ' + messageCherche + ' ').includes(' ' + m + ' '))
+        })
+        // les mots entre guillemets sont des citations (souvent dans une autre langue) → on ne les corrige pas
+        .filter(e =>
+        {
+            const citations = (message.match(/["«“„]([^"»”“]+)["»”“]/g) || []).map(pourChercher)
+            return !citations.some(c => c.includes(pourChercher(e.faux)))
         })
         // une explication qui parle de style = pas une vraie faute ("'en tout' est moins idiomatique")
         .filter(e => !/idiomati|naturel|natural|style|plus courant|more common|mieux|better|registre|poli|höflich|cortés|cortes|familier|informal|umgangssprach|coloquial/i.test(e.explication || ''))
@@ -690,6 +697,18 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
     }
 
     let resultat = await appeler(null)
+
+    // Protection 5 : le personnage a déjà dit au revoir → la scène est finie.
+    // Si l'apprenant parle encore, on répond, mais sans nouvelle question
+    // (sinon le personnage recommence la scène : "¿Qué desea beber?")
+    const AU_REVOIR = /(?<!\p{L})(adiós|adios|hasta luego|hasta pronto|auf wiedersehen|tschüss|goodbye|good bye|bye|au revoir|à bientôt|que tenga un buen día|einen schönen (tag|abend)|have a (nice|good|great) day|bonne (journée|soirée))(?!\p{L})/iu
+    const sceneTerminee = historiqueNettoye.some(m => m.role === 'assistant' && AU_REVOIR.test(m.contenu))
+    if (sceneTerminee)
+    {
+        const phrases = decouperPhrases(resultat.reponse)
+        if (phrases.length > 1 && /[?？]$/.test(phrases[phrases.length - 1]))
+            resultat.reponse = phrases.slice(0, -1).join(' ')
+    }
 
     // Protection 3 : le personnage repose une question déjà posée (même au début de la conversation,
     // ex : "Möchten Sie etwas zu trinken?" alors que l'apprenant a déjà commandé) → on régénère UNE fois
