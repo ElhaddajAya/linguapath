@@ -147,6 +147,13 @@ function chercherFautesFrequentes(message, langue)
         trouvees.push({ faux: 'i', correct: 'I', explication: '« I » prend toujours une majuscule' })
     }
 
+    // Anglais : "Id like / Id love / Id prefer..." → "I'd" (apostrophe oubliée)
+    const id = message.match(/(^|[^\p{L}'])(id)\s+(like|love|prefer|rather|be|go|need)\b/iu)
+    if (langue === 'Anglais' && id)
+    {
+        trouvees.push({ faux: id[2], correct: "I'd", explication: 'apostrophe manquante' })
+    }
+
     // Espagnol : "si" au début pour dire "oui" ("Si", "Si, quiero...") → "Sí"
     // (on ne touche pas au "si" = "if", comme dans "Si tienes tiempo...")
     const debutSi = message.trim().match(/^(si)\s*([,.!]|$)/i)
@@ -459,7 +466,7 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","type":"..."}]}`
 
     // Corrections du modèle + fautes fréquentes trouvées par le code,
     // puis le filtre enlève les fausses corrections et les doublons
-    const toutes = [...(Array.isArray(erreursModele) ? erreursModele : []), ...chercherFautesFrequentes(message, scenario.langue)]
+    const toutes = [...chercherFautesFrequentes(message, scenario.langue), ...(Array.isArray(erreursModele) ? erreursModele : [])]
     return filtrerCorrections(toutes, message).map(e => corrigerExplication(e, scenario.langue))
 }
 
@@ -658,17 +665,8 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
     // On garde toute la conversation jusqu'à 30 messages (≈ 1 200 tokens : ça tient largement
     // dans la mémoire du modèle, num_ctx 4096). Au-delà : le DÉBUT (4 messages) + les 26 derniers.
     // (avec moins de messages, il oubliait ce qui avait été décidé : heure de visite, destination...)
-    const historiqueNettoye = (historique || []).map(m => ({
-        ...m,
-        contenu: m.role === 'user'
-            ? m.contenu
-            : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
-    }))
-    const historiqueCourt = historiqueNettoye.length > 30
-        ? [...historiqueNettoye.slice(0, 4), ...historiqueNettoye.slice(-26)]
-        : historiqueNettoye
+    const { propre: historiqueNettoye, court: historiqueCourt } = preparerHistorique(historique)
 
-    // Question posée au tour d'avant (pour repérer une boucle)
     // Toutes les questions déjà posées par le personnage (pour repérer une question reposée)
     const questionsDejaPosees = historiqueNettoye
         .filter(m => m.role === 'assistant')
@@ -684,7 +682,8 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
     const appeler = async (questionInterdite) =>
     {
         const brut = await envoyerMessage(
-            construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite, questionsApprenant),
+            construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, questionInterdite, questionsApprenant)
+                + rappelsScene(historiqueNettoye),
             historiqueCourt,
             message,
             0.6,                  // température moyenne → naturel, mais moins d'inventions
@@ -701,14 +700,7 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
     // Protection 5 : le personnage a déjà dit au revoir → la scène est finie.
     // Si l'apprenant parle encore, on répond, mais sans nouvelle question
     // (sinon le personnage recommence la scène : "¿Qué desea beber?")
-    const AU_REVOIR = /(?<!\p{L})(adiós|adios|hasta luego|hasta pronto|auf wiedersehen|tschüss|goodbye|good bye|bye|au revoir|à bientôt|que tenga un buen día|einen schönen (tag|abend)|have a (nice|good|great) day|bonne (journée|soirée))(?!\p{L})/iu
-    const sceneTerminee = historiqueNettoye.some(m => m.role === 'assistant' && AU_REVOIR.test(m.contenu))
-    if (sceneTerminee)
-    {
-        const phrases = decouperPhrases(resultat.reponse)
-        if (phrases.length > 1 && /[?？]$/.test(phrases[phrases.length - 1]))
-            resultat.reponse = phrases.slice(0, -1).join(' ')
-    }
+    resultat.reponse = enleverQuestionFinDeScene(resultat.reponse, historiqueNettoye)
 
     // Protection 3 : le personnage repose une question déjà posée (même au début de la conversation,
     // ex : "Möchten Sie etwas zu trinken?" alors que l'apprenant a déjà commandé) → on régénère UNE fois
@@ -740,6 +732,54 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
     return { reponse, suggestions }
 }
 
+// ── Outils communs aux 2 versions du personnage (normale et mot par mot) ──
+
+// Historique pour le modèle : sans les lignes 💡 ; si la conversation est longue,
+// on garde le début (qui pose la scène) + la fin
+function preparerHistorique(historique)
+{
+    const propre = (historique || []).map(m => ({
+        ...m,
+        contenu: m.role === 'user'
+            ? m.contenu
+            : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
+    }))
+    const court = propre.length > 30 ? [...propre.slice(0, 4), ...propre.slice(-26)] : propre
+    return { propre, court }
+}
+
+// Le personnage a-t-il déjà dit au revoir ? (= la scène est finie)
+const AU_REVOIR = /(?<!\p{L})(adiós|adios|hasta luego|hasta pronto|auf wiedersehen|tschüss|goodbye|good bye|bye|au revoir|à bientôt|que tenga un buen día|einen schönen (tag|abend)|have a (nice|good|great) day|bonne (journée|soirée))(?!\p{L})/iu
+function sceneEstFinie(historiquePropre)
+{
+    return historiquePropre.some(m => m.role === 'assistant' && AU_REVOIR.test(m.contenu))
+}
+
+// Lignes ajoutées au prompt pour éviter les répétitions AVANT qu'elles arrivent
+// (indispensable en mot par mot : le texte est déjà affiché, on ne peut plus le refaire)
+function rappelsScene(historiquePropre)
+{
+    const dejaPosees = [...new Set(historiquePropre
+        .filter(m => m.role === 'assistant')
+        .map(m => derniereQuestion(m.contenu))
+        .filter(Boolean))].slice(-8)
+    let texte = ''
+    if (dejaPosees.length)
+        texte += `\n### QUESTIONS YOU ALREADY ASKED (the learner already answered them: NEVER ask them again)\n${dejaPosees.map(q => '- ' + q).join('\n')}\n`
+    if (sceneEstFinie(historiquePropre))
+        texte += `\n### THE SCENE IS OVER (you already said goodbye)\nAnswer the learner in one short sentence. Do NOT ask any question. Do NOT start the scene again.\n`
+    return texte
+}
+
+// Scène finie → on enlève la question de la fin si le modèle en a quand même mis une
+function enleverQuestionFinDeScene(reponse, historiquePropre)
+{
+    if (!sceneEstFinie(historiquePropre)) return reponse
+    const phrases = decouperPhrases(reponse)
+    if (phrases.length > 1 && /[?？]$/.test(phrases[phrases.length - 1])) return phrases.slice(0, -1).join(' ')
+    return reponse
+}
+
 // ── Appel 2, version MOT PAR MOT (POST /api/chat/stream) ──
 // Même prompt que repondreEnPersonnage, mais en texte simple, envoyé morceau par morceau.
 // onMorceau(texte) est appelé à chaque nouveau bout de la réplique.
@@ -748,13 +788,8 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
 //   - raccourcir() est appliqué à la fin : le texte final (sauvegardé) respecte la longueur du niveau
 async function repondreEnPersonnageStream(message, historique, scenario, niveau, langueEN, estLangueNonLatine, onMorceau)
 {
-    // Même historique que la version normale : sans les lignes 💡, 12 derniers messages
-    const historiqueCourt = (historique || []).map(m => ({
-        ...m,
-        contenu: m.role === 'user'
-            ? m.contenu
-            : (m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join('\n').trim(),
-    })).slice(-12)
+    // Même historique que la version normale (début + fin des longues conversations)
+    const { propre: historiquePropre, court: historiqueCourt } = preparerHistorique(historique)
 
     // Les questions posées par l'apprenant dans son message (même règle que la version normale)
     const estTechnique = message.startsWith('__SUGGESTIONS_ONLY__') || message.startsWith('Begin the scenario now')
@@ -762,14 +797,15 @@ async function repondreEnPersonnageStream(message, historique, scenario, niveau,
 
     // 1. La réplique, en texte simple, envoyée mot par mot
     const texte = await envoyerMessageStream(
-        construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, null, questionsApprenant, true),
+        construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, null, questionsApprenant, true)
+            + rappelsScene(historiquePropre),
         historiqueCourt,
         message,
         onMorceau,
         0.6,                  // même température que la version normale
         { maxTokens: 200 }
     )
-    const reponse = raccourcir((texte || '').trim(), niveau)
+    const reponse = raccourcir(enleverQuestionFinDeScene((texte || '').trim(), historiquePropre), niveau)
 
     // 2. Les suggestions, demandées après (même appel et même nettoyage que la "protection 4")
     const dejaDit = (historique || []).filter(m => m.role === 'user').map(m => m.contenu).concat(message)
