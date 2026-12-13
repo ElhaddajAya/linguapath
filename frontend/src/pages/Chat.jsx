@@ -543,7 +543,7 @@ export default function Chat() {
     const enriched = await Promise.all(
       suggestions.map(async (texte) => {
         try {
-                    // traduction des suggestions vers la langue de l'interface
+          // traduction des suggestions vers la langue de l'interface
           const res = await api.post("/traduction", {
             texte,
             langue,
