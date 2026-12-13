@@ -15,20 +15,11 @@ import {
 } from "lucide-react";
 import api from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
+// Drapeaux + noms des langues en FR/EN (un seul endroit pour toute l'app, SCRUM-31)
+import { LANGUE_EMOJI, nomLangue } from "../i18n/langues";
 
 // ── Constantes ──────────────────────────────────────────────
 
-// Emoji par langue — pour rendre les filtres visuels
-const LANGUE_EMOJI = {
-  Anglais: "🇬🇧",
-  Espagnol: "🇪🇸",
-  Français: "🇫🇷",
-  Allemand: "🇩🇪",
-  Coréen: "🇰🇷",
-  Japonais: "🇯🇵",
-  Chinois: "🇨🇳",
-  Arabe: "🇸🇦",
-};
 
 const NIVEAUX = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
@@ -88,8 +79,8 @@ function PhraseCard({ entry, onDelete, t }) {
 
 export default function LearningLog() {
   const navigate = useNavigate();
-  // t() = fonction de traduction du contexte LangueContext
-  const { t } = useLangue();
+  // t() = fonction de traduction ; langueInterface = 'fr' ou 'en' (pour les noms des langues)
+  const { t, langue: langueInterface } = useLangue();
 
   // ─ State : données
   const [entries, setEntries] = useState([]); // phrases chargées
@@ -300,7 +291,7 @@ export default function LearningLog() {
                     key={l}
                     value={l}
                   >
-                    {LANGUE_EMOJI[l]} {l}
+                    {LANGUE_EMOJI[l]} {nomLangue(l, langueInterface)}
                   </option>
                 ))}
               </select>
@@ -506,7 +497,7 @@ export default function LearningLog() {
                     key={l}
                     value={l}
                   >
-                    {LANGUE_EMOJI[l]} {l}
+                    {LANGUE_EMOJI[l]} {nomLangue(l, langueInterface)}
                   </option>
                 ))}
               </select>

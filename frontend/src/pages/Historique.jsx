@@ -6,18 +6,9 @@ import Navbar from "../components/NavBar";
 import { Clock, ChevronUp, ChevronDown, ArrowRight } from "lucide-react";
 import api from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
+// Drapeaux + noms des langues en FR/EN (un seul endroit pour toute l'app, SCRUM-31)
+import { LANGUE_EMOJI, nomLangue } from "../i18n/langues";
 
-// Emoji par langue
-const LANGUE_EMOJI = {
-  Anglais: "🇬🇧",
-  Espagnol: "🇪🇸",
-  Français: "🇫🇷",
-  Allemand: "🇩🇪",
-  Coréen: "🇰🇷",
-  Japonais: "🇯🇵",
-  Chinois: "🇨🇳",
-  Arabe: "🇸🇦",
-};
 
 // Formater la durée en mm:ss — "min"/"s" restent identiques en FR/EN, pas besoin de t()
 const formatDuree = (secondes) => {
@@ -153,7 +144,7 @@ export default function Historique() {
                           {conv.scenarioTitre}
                         </p>
                         <p className='text-xs text-warm-500 mt-0.5'>
-                          {LANGUE_EMOJI[conv.langue]} {conv.langue} ·{" "}
+                          {LANGUE_EMOJI[conv.langue]} {nomLangue(conv.langue, langue)} ·{" "}
                           {t("history.level")} {conv.niveau}
                         </p>
                       </div>

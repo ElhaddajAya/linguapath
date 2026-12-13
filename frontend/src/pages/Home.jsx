@@ -5,18 +5,10 @@
 import Navbar from "../components/NavBar.jsx";
 import { useNavigate } from "react-router-dom";
 import { useLangue } from "../contexts/LangueContext";
+// Drapeaux + noms des langues en FR/EN (un seul endroit pour toute l'app, SCRUM-31)
+import { LANGUE_EMOJI, nomLangue } from "../i18n/langues";
 import { Users, Clapperboard, ArrowRight, Plus } from "lucide-react";
 
-const LANGUE_EMOJI = {
-  Anglais: "🇬🇧",
-  Espagnol: "🇪🇸",
-  Français: "🇫🇷",
-  Allemand: "🇩🇪",
-  Coréen: "🇰🇷",
-  Japonais: "🇯🇵",
-  Chinois: "🇨🇳",
-  Arabe: "🇸🇦",
-};
 
 // ── Dashboard Admin ───────────────────────────────────────────
 function AdminHome({ user }) {
@@ -133,7 +125,8 @@ function AdminHome({ user }) {
 // ── Page utilisateur normal ───────────────────────────────────
 function UserHome({ user }) {
   const navigate = useNavigate();
-  const { t } = useLangue();
+  // langueInterface = 'fr' ou 'en' → pour afficher "Anglais" ou "English"
+  const { t, langue: langueInterface } = useLangue();
 
   return (
     <div className='min-h-screen bg-warm-50'>
@@ -160,7 +153,9 @@ function UserHome({ user }) {
                     {LANGUE_EMOJI[l.langue] || "🌐"}
                   </span>
                   <div>
-                    <p className='font-semibold text-warm-900'>{l.langue}</p>
+                    <p className='font-semibold text-warm-900'>
+                      {nomLangue(l.langue, langueInterface)}
+                    </p>
                     <p className='text-sm text-warm-500 mt-0.5'>
                       {t("home.level")} {l.niveau}
                     </p>

@@ -40,18 +40,10 @@ import "reactflow/dist/style.css";
 import Navbar from "../components/NavBar";
 import api from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
+// Drapeaux + noms des langues en FR/EN (un seul endroit pour toute l'app, SCRUM-31)
+import { LANGUE_EMOJI, nomLangue } from "../i18n/langues";
 
 // ── Constantes ────────────────────────────────────────────────────────────
-const LANGUE_EMOJI = {
-  Anglais: "🇬🇧",
-  Espagnol: "🇪🇸",
-  Français: "🇫🇷",
-  Allemand: "🇩🇪",
-  Coréen: "🇰🇷",
-  Japonais: "🇯🇵",
-  Chinois: "🇨🇳",
-  Arabe: "🇸🇦",
-};
 const NIVEAU_COLOR = {
   A1: "#10B981",
   A2: "#34D399",
@@ -177,7 +169,8 @@ function LangueNode({ data }) {
             color: data.dimmed ? "#A8A29E" : "#1C1917",
           }}
         >
-          {data.label}
+          {/* nom traduit (English...) ; label reste "Anglais" pour le drapeau et les filtres */}
+          {data.nomAffiche || data.label}
         </div>
         <div style={{ fontSize: 10, color: "#78716C" }}>
           {data.count} {data.phraseLabel}
@@ -381,8 +374,9 @@ const nodeTypes = {
 // Construction de l'arbre COMPLET (4 niveaux : langue → thème → pattern → phrase)
 // phraseLabelFn : fonction (count) => "phrase"/"phrases" déjà traduite,
 // passée depuis le composant principal car ces fonctions sont hors du contexte React
+// nomLangueFn : fonction ("Anglais") => "English" ou "Anglais" selon l'interface (même raison)
 // ════════════════════════════════════════════════════════════════════════════
-function construireArbreComplet(entries, phraseLabelFn) {
+function construireArbreComplet(entries, phraseLabelFn, nomLangueFn) {
   const nodes = [],
     edges = [];
   const CX = 0,
@@ -426,6 +420,7 @@ function construireArbreComplet(entries, phraseLabelFn) {
       type: "langueNode",
       data: {
         label: lang,
+        nomAffiche: nomLangueFn(lang),
         count: totalLang,
         langueKey: lang,
         phraseLabel: phraseLabelFn(totalLang),
@@ -692,13 +687,20 @@ function MindMapInner({
 }) {
   const navigate = useNavigate();
   const { fitView, getNodes } = useReactFlow();
-  // t() = fonction de traduction du contexte LangueContext
-  const { t } = useLangue();
+  // t() = fonction de traduction ; langueInterface = 'fr' ou 'en'
+  // (renommé car "langue" est déjà utilisé plus bas pour la langue sélectionnée dans l'arbre)
+  const { t, langue: langueInterface } = useLangue();
 
   // Libellé "phrase"/"phrases" déjà traduit, réutilisé partout dans l'arbre
   const phraseLabelFn = useCallback(
     (count) => t("mindmap.phrase") + (count > 1 ? "s" : ""),
     [t],
+  );
+
+  // "Anglais" → "English" si l'interface est en anglais (pour les nœuds langue)
+  const nomLangueFn = useCallback(
+    (l) => nomLangue(l, langueInterface),
+    [langueInterface],
   );
 
   const exportPNG = useCallback(() => {
@@ -764,9 +766,9 @@ function MindMapInner({
   const { nodes: nodesBase, edges: edgesBase } = useMemo(
     () =>
       allEntries.length
-        ? construireArbreComplet(allEntries, phraseLabelFn)
+        ? construireArbreComplet(allEntries, phraseLabelFn, nomLangueFn)
         : { nodes: [], edges: [] },
-    [allEntries, phraseLabelFn],
+    [allEntries, phraseLabelFn, nomLangueFn],
   );
 
   const onSelectLangue = useCallback(
@@ -856,11 +858,13 @@ function MindMapInner({
   const filAriane = useMemo(() => {
     const p = [{ label: "LinguaTalk" }];
     if (langue)
-      p.push({ label: `${LANGUE_EMOJI[langue] || ""} ${langue}`.trim() });
+      p.push({
+        label: `${LANGUE_EMOJI[langue] || ""} ${nomLangue(langue, langueInterface)}`.trim(),
+      });
     if (theme) p.push({ label: theme });
     if (pattern) p.push({ label: pattern });
     return p;
-  }, [langue, theme, pattern]);
+  }, [langue, theme, pattern, langueInterface]);
 
   const hintTexte =
     vue === "root"
@@ -1122,8 +1126,8 @@ function MindMapInner({
 // ════════════════════════════════════════════════════════════════════════════
 export default function MindMap() {
   const navigate = useNavigate();
-  // t() = fonction de traduction du contexte LangueContext
-  const { t } = useLangue();
+  // t() = fonction de traduction ; langueInterface = 'fr' ou 'en' (pour les noms des langues)
+  const { t, langue: langueInterface } = useLangue();
 
   const [allEntries, setAllEntries] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -1182,7 +1186,7 @@ export default function MindMap() {
                   key={l}
                   value={l}
                 >
-                  {LANGUE_EMOJI[l]} {l}
+                  {LANGUE_EMOJI[l]} {nomLangue(l, langueInterface)}
                 </option>
               ))}
             </select>

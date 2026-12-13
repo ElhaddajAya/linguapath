@@ -5,6 +5,8 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Navbar from "../components/NavBar.jsx";
 import { useLangue } from "../contexts/LangueContext";
+// Drapeaux + noms des langues en FR/EN (un seul endroit pour toute l'app, SCRUM-31)
+import { LANGUE_EMOJI, nomLangue } from "../i18n/langues";
 import {
   ArrowLeft,
   Settings,
@@ -25,16 +27,6 @@ const NIVEAU_STYLE = {
   C2: "bg-red-50 text-red-600",
 };
 
-const LANGUE_EMOJI = {
-  Anglais: "🇬🇧",
-  Espagnol: "🇪🇸",
-  Français: "🇫🇷",
-  Allemand: "🇩🇪",
-  Coréen: "🇰🇷",
-  Japonais: "🇯🇵",
-  Chinois: "🇨🇳",
-  Arabe: "🇸🇦",
-};
 
 const AVATARS = [
   "🦊",
@@ -53,8 +45,8 @@ const AVATARS = [
 
 export default function Profile() {
   const navigate = useNavigate();
-  // t() = fonction de traduction du contexte LangueContext
-  const { t } = useLangue();
+  // t() = fonction de traduction ; langueInterface = 'fr' ou 'en' (pour les noms des langues)
+  const { t, langue: langueInterface } = useLangue();
   const [user, setUser] = useState(
     JSON.parse(localStorage.getItem("user") || "{}"),
   );
@@ -516,7 +508,7 @@ export default function Profile() {
                               {LANGUE_EMOJI[l.langue] || "🌍"}
                             </span>
                             <span className='font-medium text-warm-900'>
-                              {l.langue}
+                              {nomLangue(l.langue, langueInterface)}
                             </span>
                           </div>
                           <div className='flex items-center gap-3'>

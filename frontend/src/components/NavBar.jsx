@@ -47,6 +47,12 @@ export default function Navbar() {
 
   const close = () => setSidebarOpen(false);
 
+  // "2 langues" / "2 languages" selon la langue de l'interface (avec le "s" seulement au pluriel)
+  const texteNombreLangues = (n) =>
+    langue === "en"
+      ? `${n} language${n > 1 ? "s" : ""}`
+      : `${n} langue${n > 1 ? "s" : ""}`;
+
   const navLink =
     "flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium text-warm-600 hover:bg-warm-50 hover:text-warm-900 transition-colors";
 
@@ -122,8 +128,7 @@ export default function Navbar() {
                     className='text-xs font-medium text-orange-600 bg-orange-50
                     px-3 py-1 rounded-full border border-orange-200'
                   >
-                    {user.langues.length} langue
-                    {user.langues.length > 1 ? "s" : ""}
+                    {texteNombreLangues(user.langues.length)}
                   </span>
                 )}
                 <Link
@@ -298,8 +303,7 @@ export default function Navbar() {
                   className='inline-block mt-1 text-xs font-medium px-2 py-0.5
                   rounded-full bg-orange-50 text-orange-600'
                 >
-                  {user.langues.length} langue
-                  {user.langues.length > 1 ? "s" : ""}
+                  {texteNombreLangues(user.langues.length)}
                 </span>
               )}
             </div>
