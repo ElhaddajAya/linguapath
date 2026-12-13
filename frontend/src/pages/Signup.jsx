@@ -18,6 +18,7 @@ export default function Signup() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
+  const [compteActif, setCompteActif] = useState(false); // compte créé sans e-mail (hors ligne)
 
   const handleChange = (e) =>
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -27,9 +28,12 @@ export default function Signup() {
     setLoading(true);
     setError("");
     try {
-      await register(form);
-      // Nouveau comportement : afficher confirmation email au lieu de rediriger
-      setEmailSent(true);
+      const { data } = await register(form);
+      // Le backend dit si l'e-mail a vraiment été envoyé :
+      // - envoyé → "Vérifiez votre email"
+      // - pas envoyé (hors ligne) → le compte est déjà actif → "Compte créé"
+      if (data?.emailSent === false) setCompteActif(true);
+      else setEmailSent(true);
     } catch (err) {
       setError(err.response?.data?.message || t("auth.signupError"));
     } finally {
@@ -40,6 +44,36 @@ export default function Signup() {
   const handleGoogleLogin = () => {
     window.location.href = `${BACKEND_URL}/api/auth/google`;
   };
+
+  // ── Vue compte créé (hors ligne : pas d'e-mail, compte déjà actif) ──
+  if (compteActif) {
+    return (
+      <div className='min-h-screen bg-warm-50 flex items-center justify-center px-4'>
+        <div
+          className='bg-white rounded-2xl border border-warm-200 shadow-soft
+          p-10 w-full max-w-md text-center'
+        >
+          <div className='flex justify-center mb-6'>
+            <Logo size='small' />
+          </div>
+          <div className='text-5xl mb-4'>✅</div>
+          <h2 className='text-2xl font-bold text-warm-900 mb-3'>
+            {t("auth.accountReady")}
+          </h2>
+          <p className='text-warm-500 text-sm leading-relaxed mb-8'>
+            {t("auth.accountReadyBody")}
+          </p>
+          <Link
+            to='/login'
+            className='inline-block bg-orange-500 hover:bg-orange-600 text-white font-medium
+            text-sm px-6 py-3 rounded-xl'
+          >
+            {t("auth.goToLogin")}
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   // ── Vue confirmation email envoyé ──────────────────────────
   if (emailSent) {

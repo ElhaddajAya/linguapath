@@ -56,6 +56,10 @@ const emailTemplate = (title, content, buttonText, buttonUrl) => `
 
 const sendVerificationEmail = async (email, nom, token) =>
 {
+  // Hors ligne (pas de compte Gmail dans .env) : on n'essaie même pas d'envoyer
+  // → erreur tout de suite, et le compte est validé automatiquement (authController)
+  if (!process.env.GMAIL_USER) throw new Error('E-mail désactivé (hors ligne)')
+
   const url = `${process.env.FRONTEND_URL}/verify-email?token=${token}`
   await transporter.sendMail({
     from: `"LinguaTalk" <${process.env.GMAIL_USER}>`,
