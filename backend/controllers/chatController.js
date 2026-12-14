@@ -827,16 +827,57 @@ async function repondreEnPersonnageStream(message, historique, scenario, niveau,
     const estTechnique = message.startsWith('__SUGGESTIONS_ONLY__') || message.startsWith('Begin the scenario now')
     const questionsApprenant = estTechnique ? [] : decouperPhrases(message).filter(p => /[?？]$/.test(p))
 
+    // Questions déjà posées + scène finie : servent à filtrer ce qu'on affiche ET le texte final
+    const dejaPosees = historiquePropre.filter(m => m.role === 'assistant').map(m => derniereQuestion(m.contenu)).filter(Boolean)
+    const sceneFinie = sceneEstFinie(historiquePropre)
+    const aCacher = (phrase) => /[?？]\s*$/.test(phrase) &&
+        (sceneFinie || dejaPosees.some(q => memeQuestion(q, phrase.trim())))
+
+    // Affichage : la 1re phrase part mot par mot (l'apprenant voit tout de suite la réponse arriver).
+    // Les phrases suivantes partent une fois finies : une question déjà posée (ou une question après
+    // l'au revoir) n'est alors jamais affichée, au lieu d'apparaître puis de disparaître.
+    let recu = '', envoye = 0, premiereFinie = false
+    const FIN_PHRASE = /[.!?。！？]+(\s+|$)/g
+    function afficher(final)
+    {
+        if (!premiereFinie)
+        {
+            FIN_PHRASE.lastIndex = 0
+            const fin = FIN_PHRASE.exec(recu)
+            const limite = fin && (fin[1] || final) ? fin.index + fin[0].length : recu.length
+            if (limite > envoye) { onMorceau(recu.slice(envoye, limite)); envoye = limite }
+            if (!(fin && (fin[1] || final))) return
+            premiereFinie = true
+        }
+        // phrases complètes après ce qui est déjà envoyé
+        const reste = recu.slice(envoye)
+        const morceaux = reste.match(/[^.!?。！？]*[.!?。！？]+(\s+|$)/g) || []
+        for (const phrase of morceaux)
+        {
+            if (!final && !/\s$/.test(phrase) && envoye + phrase.length === recu.length) break // pas encore sûre d'être finie
+            if (!aCacher(phrase)) onMorceau(phrase)
+            envoye += phrase.length
+        }
+        // fin du texte sans ponctuation
+        if (final && envoye < recu.length)
+        {
+            const dernier = recu.slice(envoye)
+            if (!aCacher(dernier)) onMorceau(dernier)
+            envoye = recu.length
+        }
+    }
+
     // 1. La réplique, en texte simple, envoyée mot par mot
     const texte = await envoyerMessageStream(
         construirePromptPersonnage(scenario, niveau, langueEN, estLangueNonLatine, null, questionsApprenant, true)
             + rappelsScene(historiquePropre),
         historiqueCourt,
         message,
-        onMorceau,
+        (morceau) => { recu += morceau; afficher(false) },
         0.6,                  // même température que la version normale
         { maxTokens: 200, etiquette: 'personnage (mot par mot)' }
     )
+    afficher(true)
     let reponse = raccourcir(enleverQuestionFinDeScene((texte || '').trim(), historiquePropre), niveau)
 
     // Question déjà posée (ex : "Are you ready to order?" alors que la commande est faite) :
@@ -844,7 +885,6 @@ async function repondreEnPersonnageStream(message, historique, scenario, niveau,
     // (le texte final remplace la bulle à l'écran)
     const nouvelleQuestion = derniereQuestion(reponse)
     const phrases = decouperPhrases(reponse)
-    const dejaPosees = historiquePropre.filter(m => m.role === 'assistant').map(m => derniereQuestion(m.contenu)).filter(Boolean)
     if (nouvelleQuestion && phrases.length > 1 && dejaPosees.some(q => memeQuestion(q, nouvelleQuestion)))
     {
         console.log('[chat] question déjà posée (mot par mot) → enlevée')
