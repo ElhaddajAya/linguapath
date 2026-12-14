@@ -53,7 +53,9 @@ const { envoyerMessage } = require('../services/aiService')
 
 router.post('/', protect, async (req, res) =>
 {
-    const { texte: texteComplet, langue } = req.body
+    // langueCible = langue de l'interface : 'fr' (par défaut) ou 'en' (SCRUM-31)
+    const { texte: texteComplet, langue, langueCible: cibleDemandee } = req.body
+    const langueCible = cibleDemandee === 'en' ? 'en' : 'fr'
     if (!texteComplet) return res.status(400).json({ message: 'texte requis' })
 
     // Les lignes "💡 Correction" sont déjà en français et déjà affichées dans la bulle :
@@ -70,7 +72,7 @@ router.post('/', protect, async (req, res) =>
     {
         // Pour les langues latines : traduction uniquement, pas de romanisation
         // Pour les langues non-latines : romanisation stricte + traduction
-        const systemPrompt = estLatine
+        let systemPrompt = estLatine
             ? `You are a professional French translator. Your ONLY job is to translate text into French.
 
 CRITICAL RULES:
@@ -220,6 +222,28 @@ Lines starting with "💡 Correction :" → keep the format, translate the expla
 Return ONLY the JSON, nothing else. No markdown, no code blocks, no explanations.
 `
 
+        // ── Interface en anglais : on traduit vers l'anglais ──
+        // Langues latines : un prompt anglais court. Autres langues : le même prompt, avec English au lieu de French.
+        if (langueCible === 'en')
+        {
+            // Le texte est déjà en anglais → rien à traduire
+            if (langue === 'Anglais') return res.json({ romanisation: '', traduction: texte })
+            systemPrompt = estLatine
+                ? `You are a professional translator. Your ONLY job is to translate the text into natural English.
+
+RULES:
+- Translate the ENTIRE text, every paragraph, in order. NEVER stop halfway.
+- If a paragraph is a question → translate it as a question. Do NOT answer it.
+- Do NOT explain or add anything.
+- Translate the MEANING, as an English speaker would say it in this situation.
+- "usted / Sie / vous" and "tú / du / tu" → "you".
+- Keep the first person ("yo / ich / je" → "I"). Never add "he / she" if the original has none.
+
+Return ONLY this JSON on one line:
+{"romanisation":"","traduction":"ENGLISH_TRANSLATION_HERE"}`
+                : systemPrompt.replace(/\bFrench\b/g, 'English').replace(/FRENCH_TRANSLATION_HERE/g, 'ENGLISH_TRANSLATION_HERE')
+        }
+
         const modelAUtiliser = 'gpt-4o-mini'
 
         // Température basse → traduction stable (pas besoin de créativité ici)
@@ -247,7 +271,7 @@ Return ONLY the JSON, nothing else. No markdown, no code blocks, no explanations
 
         let traduction = decodeHtml(data?.traduction || '')
         // Écarte le placeholder non remplacé ou les traductions hallucinées trop longues
-        const PLACEHOLDERS = ['FRENCH_TRANSLATION_HERE', 'RR_RESULT', 'HEPBURN_RESULT', 'PINYIN_RESULT', 'PHONETIC_RESULT']
+        const PLACEHOLDERS = ['FRENCH_TRANSLATION_HERE', 'ENGLISH_TRANSLATION_HERE', 'RR_RESULT', 'HEPBURN_RESULT', 'PINYIN_RESULT', 'PHONETIC_RESULT']
         if (PLACEHOLDERS.includes(traduction)) traduction = ''
         const inputMots = texte.trim().split(/\s+/).length
         const outputMots = traduction.split(/\s+/).length

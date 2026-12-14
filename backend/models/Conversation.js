@@ -20,6 +20,7 @@ const ConversationSchema = new mongoose.Schema({
         required: true,
     },
     scenarioTitre: { type: String, required: true },
+    scenarioTitreEn: { type: String, default: '' }, // titre en anglais (interface EN)
     scenarioEmoji: { type: String, default: '💬' },
     langue: { type: String, required: true },
     niveau: { type: String, default: 'A1' },

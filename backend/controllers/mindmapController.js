@@ -14,6 +14,7 @@
 //   ?vue=theme&langue=X&theme=Y → affiche les sous-thèmes du thème Y
 //   ?vue=soustheme&langue=X&theme=Y&pattern=Z → affiche les phrases du pattern Z
 
+const { themeEn } = require('../data/traductionsEn')
 const LearningEntry = require('../models/LearningEntry')
 
 // ── Utilitaire : positionner N nœuds en cercle autour d'un centre ──
@@ -194,6 +195,7 @@ const getMindMapData = async (req, res) =>
                     type: 'themeNode',
                     data: {
                         label: th,
+                        labelEn: themeEn(th),   // thème en anglais (interface EN)
                         count: parTheme[th],
                         langue,
                         action: 'selectTheme',
@@ -238,7 +240,7 @@ const getMindMapData = async (req, res) =>
             nodes.push({
                 id: themeId,
                 type: 'themeNode',
-                data: { label: theme, count: entriesTheme.length, selected: true, langue },
+                data: { label: theme, labelEn: themeEn(theme), count: entriesTheme.length, selected: true, langue },
                 position: CENTRE,
             })
             edges.push({

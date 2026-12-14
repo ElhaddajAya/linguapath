@@ -13,6 +13,7 @@
 //     de sa progression réelle dans le temps (cf. champ ajouté dans User.js).
 
 const Quiz = require('../models/Quiz')
+const { enrichirQuestion } = require('../data/traductionsEn')
 const User = require('../models/User')
 
 // ── GET /api/quiz/:langue ──
@@ -54,7 +55,8 @@ const getQuestions = async (req, res) =>
         // L'utilisateur ne voit pas la progression A1 → C2 clairement
         questions = questions.sort(() => Math.random() - 0.5)
 
-        res.json({ questions, langue })
+        // questionEn / optionsEn pour l'interface en anglais
+        res.json({ questions: questions.map(enrichirQuestion), langue })
 
     } catch (err)
     {

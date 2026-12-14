@@ -53,6 +53,10 @@ const ScenarioSchema = new mongoose.Schema({
         required: true,
     },
 
+    // ── Version anglaise (SCRUM-31) : vide = on prend data/traductionsEn.js ──
+    titreEn: { type: String, default: '' },
+    descriptionEn: { type: String, default: '' },
+
     // ── Version pour le modèle local (mode hors ligne) ──
     // Prompt court, sans phrases d'exemple que le petit modèle recopierait
     promptLocal: {

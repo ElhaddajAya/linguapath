@@ -42,6 +42,10 @@ const QuizSchema = new mongoose.Schema({
         required: true,
     },
 
+    // Version anglaise (SCRUM-31) : vide = on prend data/quizEn.js
+    questionEn: { type: String, default: '' },
+    optionsEn: { type: [String], default: undefined },
+
 }, { timestamps: true })
 
 module.exports = mongoose.model('Quiz', QuizSchema)
