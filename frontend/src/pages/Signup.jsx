@@ -6,8 +6,6 @@ import { useLangue } from "../contexts/LangueContext";
 // J'importe le mode hors ligne pour savoir si je dois cacher le bouton Google
 import { OFFLINE_MODE } from "../config";
 
-// En développement : le backend est sur le port 5000.
-// Une fois construit (version hors ligne) : l'interface est servie par le backend lui-même → même adresse ("").
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ?? (import.meta.env.DEV ? "http://localhost:5000" : "");
 
 export default function Signup() {
@@ -18,7 +16,8 @@ export default function Signup() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
-  const [compteActif, setCompteActif] = useState(false); // compte créé sans e-mail (hors ligne)
+  // true = compte déjà actif (version hors ligne, ou email impossible) → pas besoin de vérifier l'email
+  const [compteActif, setCompteActif] = useState(false);
 
   const handleChange = (e) =>
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -28,12 +27,14 @@ export default function Signup() {
     setLoading(true);
     setError("");
     try {
-      const { data } = await register(form);
-      // Le backend dit si l'e-mail a vraiment été envoyé :
-      // - envoyé → "Vérifiez votre email"
-      // - pas envoyé (hors ligne) → le compte est déjà actif → "Compte créé"
-      if (data?.emailSent === false) setCompteActif(true);
-      else setEmailSent(true);
+      const res = await register(form);
+      // emailSent === false → le backend a activé le compte tout de suite (hors ligne)
+      // → on affiche "Compte créé, tu peux te connecter" au lieu de "Vérifie ta boîte mail"
+      if (res.data?.emailSent === false) {
+        setCompteActif(true);
+      } else {
+        setEmailSent(true);
+      }
     } catch (err) {
       setError(err.response?.data?.message || t("auth.signupError"));
     } finally {
@@ -45,7 +46,7 @@ export default function Signup() {
     window.location.href = `${BACKEND_URL}/api/auth/google`;
   };
 
-  // ── Vue compte créé (hors ligne : pas d'e-mail, compte déjà actif) ──
+  // ── Vue compte créé et déjà actif (version hors ligne) ──────
   if (compteActif) {
     return (
       <div className='min-h-screen bg-warm-50 flex items-center justify-center px-4'>
@@ -58,18 +59,19 @@ export default function Signup() {
           </div>
           <div className='text-5xl mb-4'>✅</div>
           <h2 className='text-2xl font-bold text-warm-900 mb-3'>
-            {t("auth.accountReady")}
+            {t("auth.accountCreated")}
           </h2>
           <p className='text-warm-500 text-sm leading-relaxed mb-8'>
-            {t("auth.accountReadyBody")}
+            {t("auth.accountCreatedSub")}
           </p>
-          <Link
-            to='/login'
-            className='inline-block bg-orange-500 hover:bg-orange-600 text-white font-medium
-            text-sm px-6 py-3 rounded-xl'
+          <button
+            onClick={() => navigate("/login")}
+            className='w-full py-3 rounded-xl font-semibold text-white text-sm
+              hover:opacity-90 transition-opacity'
+            style={{ background: "linear-gradient(135deg, #F59E0B, #EA580C)" }}
           >
-            {t("auth.goToLogin")}
-          </Link>
+            {t("auth.login")}
+          </button>
         </div>
       </div>
     );

@@ -1,10 +1,18 @@
 // controllers/authController.js
 // Register + Login + Vérification email + Reset password + Google OAuth callback
+//
+// Version hors ligne (AI_PROVIDER=local, serveur de la classe) :
+//   - pas d'email possible → le compte est activé tout de suite à l'inscription
+//   - mot de passe oublié → c'est le professeur qui le réinitialise depuis l'espace admin
 
 const crypto = require('crypto')
 const User = require('../models/User')
 const jwt = require('jsonwebtoken')
 const { sendVerificationEmail, sendResetPasswordEmail } = require('../services/emailService')
+
+// ── Helper : est-ce qu'on est sur le serveur hors ligne ? ─────
+// Même règle que dans app.js : AI_PROVIDER=local → version hors ligne (pas d'internet, pas d'email)
+const horsLigne = () => process.env.AI_PROVIDER === 'local'
 
 // ── Helper : générer token JWT ────────────────────────────────
 const generateToken = (userId) =>
@@ -39,6 +47,17 @@ const register = async (req, res) =>
     if (existingUser)
     {
       return res.status(400).json({ message: 'Cet email est déjà utilisé' })
+    }
+
+    // Hors ligne : aucun email ne peut partir → compte activé directement, sans attendre
+    if (horsLigne())
+    {
+      await User.create({ nom, email, password, isEmailVerified: true })
+      return res.status(201).json({
+        message: 'Compte créé avec succès ! Tu peux maintenant te connecter.',
+        emailSent: false,
+        horsLigne: true,
+      })
     }
 
     const verificationToken = crypto.randomBytes(32).toString('hex')
@@ -159,7 +178,9 @@ const login = async (req, res) =>
       })
     }
 
-    if (!user.isEmailVerified)
+    // En ligne : l'email doit être vérifié avant de se connecter
+    // (hors ligne, on ne bloque pas : la vérification par email est impossible)
+    if (!user.isEmailVerified && !horsLigne())
     {
       return res.status(403).json({
         message: 'Veuillez vérifier votre email avant de vous connecter.',
@@ -171,6 +192,16 @@ const login = async (req, res) =>
     if (!isMatch)
     {
       return res.status(401).json({ message: 'Email ou mot de passe incorrect' })
+    }
+
+    // Hors ligne : un ancien compte jamais vérifié est activé à sa première connexion réussie
+    // (seulement APRÈS avoir vérifié le mot de passe)
+    if (!user.isEmailVerified && horsLigne())
+    {
+      user.isEmailVerified = true
+      user.emailVerificationToken = null
+      user.emailVerificationExpires = null
+      await user.save()
     }
 
     const token = generateToken(user._id)
@@ -189,6 +220,15 @@ const forgotPassword = async (req, res) =>
   if (!email)
   {
     return res.status(400).json({ message: 'Email requis.' })
+  }
+
+  // Hors ligne : pas d'email possible → on explique qu'il faut demander au professeur
+  if (horsLigne())
+  {
+    return res.json({
+      message: 'Version hors ligne : demande à ton professeur de réinitialiser ton mot de passe.',
+      horsLigne: true,
+    })
   }
 
   try

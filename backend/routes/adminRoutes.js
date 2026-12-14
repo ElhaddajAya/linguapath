@@ -4,6 +4,7 @@ const { protect, adminOnly } = require('../middleware/authMiddleware')
 const {
   getAllUsers,
   toggleUserStatus,
+  resetUserPassword,
   getAllScenariosAdmin,
   createScenario,
   updateScenario,
@@ -16,8 +17,10 @@ router.use(protect, adminOnly)
 // ── Gestion des utilisateurs ──────────────────────────────
 // GET  /api/admin/users          → liste tous les utilisateurs
 // PATCH /api/admin/users/:id/toggle → activer / désactiver un compte
+// PATCH /api/admin/users/:id/reset-password → nouveau mot de passe temporaire (version hors ligne)
 router.get('/users', getAllUsers)
 router.patch('/users/:id/toggle', toggleUserStatus)
+router.patch('/users/:id/reset-password', resetUserPassword)
 
 // ── Gestion des scénarios ─────────────────────────────────
 // GET    /api/admin/scenarios        → tous les scénarios (sans filtre)

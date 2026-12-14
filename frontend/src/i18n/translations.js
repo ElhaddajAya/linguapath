@@ -70,7 +70,7 @@ const translations = {
         confirmCancel: { fr: 'Annuler', en: 'Cancel' },
     },
 
-    // ── LEARNING LOG ──────────────────────────────────────────────
+    // ── LEARNING LOG ──────────────────────────────────────────────F
     learningLog: {
         title: { fr: 'Learning Log', en: 'Learning Log' },
         phrases: { fr: 'phrases apprises', en: 'learned phrases' },
@@ -218,6 +218,10 @@ const translations = {
 
     // ── AUTH ──────────────────────────────────────────────────────
     auth: {
+        // ── Inscription / connexion hors ligne (pas d'email possible) ──
+        accountCreated: { fr: 'Compte créé !', en: 'Account created!' },
+        accountCreatedSub: { fr: 'Ton compte est prêt. Tu peux te connecter dès maintenant.', en: 'Your account is ready. You can log in now.' },
+        askTeacher: { fr: 'Oublié ? Demande à ton professeur', en: 'Forgot it? Ask your teacher' },
         login: { fr: 'Se connecter', en: 'Log in' },
         signup: { fr: 'Créer un compte', en: 'Create account' },
         email: { fr: 'Email', en: 'Email' },
@@ -283,6 +287,17 @@ const translations = {
 
     // ── ADMIN ─────────────────────────────────────────────────────
     admin: {
+                // ── Réinitialisation du mot de passe par le professeur ──
+        resetPassword: { fr: 'Mot de passe', en: 'Password' },
+        resetPasswordFull: { fr: 'Réinitialiser le mot de passe', en: 'Reset password' },
+        resetConfirm: { fr: 'Réinitialiser le mot de passe de', en: 'Reset the password of' },
+        errorReset: { fr: 'Impossible de réinitialiser le mot de passe.', en: 'Unable to reset the password.' },
+        tempPasswordTitle: { fr: 'Nouveau mot de passe temporaire', en: 'New temporary password' },
+        tempPasswordSub: { fr: "Donne ce mot de passe à l'apprenant. Il pourra le changer dans son profil. Il ne sera plus affiché après la fermeture de cette fenêtre.", en: 'Give this password to the learner. They can change it in their profile. It will not be shown again after you close this window.' },
+        copy: { fr: 'Copier', en: 'Copy' },
+        copied: { fr: 'Mot de passe copié.', en: 'Password copied.' },
+        copyError: { fr: 'Copie impossible : recopie le mot de passe à la main.', en: 'Copy failed: please write the password down.' },
+        close: { fr: "J'ai noté le mot de passe", en: 'I wrote it down' },
         backToScenarios: { fr: 'Scénarios', en: 'Scenarios' },
         active: { fr: 'actif', en: 'active' },
         actives: { fr: 'actifs', en: 'active' },

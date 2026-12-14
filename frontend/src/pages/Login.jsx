@@ -6,8 +6,6 @@ import { useLangue } from "../contexts/LangueContext";
 // J'importe le mode hors ligne pour savoir si je dois cacher le bouton Google
 import { OFFLINE_MODE } from "../config";
 
-// En développement : le backend est sur le port 5000.
-// Une fois construit (version hors ligne) : l'interface est servie par le backend lui-même → même adresse ("").
 const BACKEND_URL = import.meta.env.VITE_BACKEND_URL ?? (import.meta.env.DEV ? "http://localhost:5000" : "");
 
 export default function Login() {
@@ -180,12 +178,19 @@ export default function Login() {
                 <label className='text-sm font-medium text-warm-700'>
                   {t("auth.password")}
                 </label>
-                <Link
-                  to='/forgot-password'
-                  className='text-xs text-orange-500 hover:text-orange-700 font-medium transition-colors'
-                >
-                  {t("auth.forgot")}
-                </Link>
+                {/* Hors ligne : pas d'email possible → c'est le professeur qui réinitialise le mot de passe */}
+                {OFFLINE_MODE ? (
+                  <span className='text-xs text-warm-400'>
+                    {t("auth.askTeacher")}
+                  </span>
+                ) : (
+                  <Link
+                    to='/forgot-password'
+                    className='text-xs text-orange-500 hover:text-orange-700 font-medium transition-colors'
+                  >
+                    {t("auth.forgot")}
+                  </Link>
+                )}
               </div>
               <input
                 type='password'

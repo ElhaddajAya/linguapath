@@ -1,3 +1,4 @@
+const crypto = require('crypto')
 const User = require('../models/User')
 const Scenario = require('../models/Scenario')
 
@@ -58,6 +59,57 @@ const toggleUserStatus = async (req, res) =>
   } catch (err)
   {
     console.error('toggleUserStatus :', err.message)
+    res.status(500).json({ message: 'Erreur serveur.' })
+  }
+}
+
+/**
+ * PATCH /api/admin/users/:id/reset-password
+ * Le professeur réinitialise le mot de passe d'un apprenant (surtout pour la version hors ligne,
+ * où "Mot de passe oublié" ne peut pas envoyer d'email).
+ * → crée un mot de passe temporaire, l'affiche UNE fois au professeur,
+ *   qui le donne à l'apprenant. L'apprenant le change ensuite dans son profil.
+ */
+// Mot de passe temporaire facile à lire et à dicter :
+// 8 caractères, sans les lettres/chiffres qu'on confond (0/o, 1/l/i)
+const genererMotDePasseTemporaire = () =>
+{
+  const caracteres = 'abcdefghjkmnpqrstuvwxyz23456789'
+  const octets = crypto.randomBytes(8)
+  return Array.from(octets, (o) => caracteres[o % caracteres.length]).join('')
+}
+
+const resetUserPassword = async (req, res) =>
+{
+  try
+  {
+    const user = await User.findById(req.params.id)
+
+    if (!user)
+    {
+      return res.status(404).json({ message: 'Utilisateur introuvable.' })
+    }
+
+    // Pas sur son propre compte, ni sur un autre admin (il a son propre profil pour ça)
+    if (user._id.toString() === req.user._id.toString() || user.role === 'admin')
+    {
+      return res.status(400).json({ message: 'Impossible de réinitialiser le mot de passe de ce compte.' })
+    }
+
+    const motDePasseTemporaire = genererMotDePasseTemporaire()
+    user.password = motDePasseTemporaire // haché automatiquement par le modèle (pre save)
+    user.isEmailVerified = true           // le compte peut se connecter tout de suite
+    user.resetPasswordToken = null
+    user.resetPasswordExpires = null
+    await user.save()
+
+    res.json({
+      message: `Mot de passe de ${user.nom} réinitialisé.`,
+      motDePasseTemporaire,
+    })
+  } catch (err)
+  {
+    console.error('resetUserPassword :', err.message)
     res.status(500).json({ message: 'Erreur serveur.' })
   }
 }
@@ -181,6 +233,7 @@ const deleteScenario = async (req, res) =>
 module.exports = {
   getAllUsers,
   toggleUserStatus,
+  resetUserPassword,
   getAllScenariosAdmin,
   createScenario,
   updateScenario,

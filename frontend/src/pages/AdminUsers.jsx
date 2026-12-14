@@ -1,5 +1,6 @@
 // pages/AdminUsers.jsx
-// Page admin : liste des utilisateurs avec possibilité de désactiver/réactiver un compte.
+// Page admin : liste des utilisateurs avec possibilité de désactiver/réactiver un compte
+// et de réinitialiser le mot de passe d'un apprenant (version hors ligne : pas d'email possible).
 // Accessible uniquement via AdminRoute (role === 'admin').
 
 import { useState, useEffect } from "react";
@@ -18,6 +19,8 @@ import {
   UserX,
   UserCheck,
   Loader2,
+  KeyRound,
+  Copy,
 } from "lucide-react";
 import api from "../services/api";
 
@@ -38,6 +41,10 @@ export default function AdminUsers() {
   const [search, setSearch] = useState("");
   const [toggling, setToggling] = useState(null);
   const [toast, setToast] = useState(null);
+  // id de l'utilisateur dont on réinitialise le mot de passe (pour le petit chargement)
+  const [resetting, setResetting] = useState(null);
+  // { nom, motDePasse } → affiché dans une fenêtre, une seule fois
+  const [nouveauMdp, setNouveauMdp] = useState(null);
 
   useEffect(() => {
     chargerUsers();
@@ -69,6 +76,35 @@ export default function AdminUsers() {
       showToast(err.response?.data?.message || t("admin.errorToggle"), "error");
     } finally {
       setToggling(null);
+    }
+  };
+
+  // ── Réinitialiser le mot de passe d'un apprenant ──
+  // Le backend crée un mot de passe temporaire et le renvoie UNE seule fois.
+  // Le professeur le donne à l'apprenant, qui le change ensuite dans son profil.
+  const reinitialiserMotDePasse = async (user) => {
+    if (!window.confirm(`${t("admin.resetConfirm")} ${user.nom} ?`)) return;
+    setResetting(user._id);
+    try {
+      const res = await api.patch(`/admin/users/${user._id}/reset-password`);
+      setNouveauMdp({
+        nom: user.nom,
+        motDePasse: res.data.motDePasseTemporaire,
+      });
+    } catch (err) {
+      showToast(err.response?.data?.message || t("admin.errorReset"), "error");
+    } finally {
+      setResetting(null);
+    }
+  };
+
+  // Copier le mot de passe temporaire (peut échouer en http:// sur certains navigateurs → message)
+  const copierMotDePasse = async () => {
+    try {
+      await navigator.clipboard.writeText(nouveauMdp.motDePasse);
+      showToast(t("admin.copied"), "success");
+    } catch {
+      showToast(t("admin.copyError"), "error");
     }
   };
 
@@ -256,6 +292,29 @@ export default function AdminUsers() {
                       )}
                     </div>
 
+                    <div className='flex items-center gap-2 justify-end'>
+                    {/* Réinitialiser le mot de passe (pas pour un admin) */}
+                    {user.role !== "admin" && (
+                      <button
+                        onClick={() => reinitialiserMotDePasse(user)}
+                        disabled={resetting === user._id}
+                        title={t("admin.resetPasswordFull")}
+                        className='inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xl font-medium border
+                          border-warm-200 text-warm-600 hover:bg-warm-100 transition-colors
+                          disabled:opacity-50 disabled:cursor-not-allowed'
+                      >
+                        {resetting === user._id ? (
+                          <Loader2
+                            size={12}
+                            className='animate-spin'
+                          />
+                        ) : (
+                          <KeyRound size={12} />
+                        )}
+                        {t("admin.resetPassword")}
+                      </button>
+                    )}
+
                     <button
                       onClick={() => toggleStatus(user._id)}
                       disabled={toggling === user._id}
@@ -282,6 +341,7 @@ export default function AdminUsers() {
                         </>
                       )}
                     </button>
+                    </div>
                   </div>
                 );
               })}
@@ -351,7 +411,29 @@ export default function AdminUsers() {
                       )}
                     </div>
 
-                    {/* Ligne 3 : bouton action */}
+                    {/* Ligne 3 : réinitialiser le mot de passe (pas pour un admin) */}
+                    {user.role !== "admin" && (
+                      <button
+                        onClick={() => reinitialiserMotDePasse(user)}
+                        disabled={resetting === user._id}
+                        className='w-full flex items-center justify-center gap-2 py-2 rounded-xl
+                          text-sm font-medium border border-warm-200 text-warm-600
+                          hover:bg-warm-100 transition-colors
+                          disabled:opacity-50 disabled:cursor-not-allowed'
+                      >
+                        {resetting === user._id ? (
+                          <Loader2
+                            size={14}
+                            className='animate-spin'
+                          />
+                        ) : (
+                          <KeyRound size={14} />
+                        )}
+                        {t("admin.resetPasswordFull")}
+                      </button>
+                    )}
+
+                    {/* Ligne 4 : bouton action */}
                     <button
                       onClick={() => toggleStatus(user._id)}
                       disabled={toggling === user._id}
@@ -386,6 +468,48 @@ export default function AdminUsers() {
           </>
         )}
       </div>
+
+      {/* ── Fenêtre : mot de passe temporaire (affiché une seule fois) ── */}
+      {nouveauMdp && (
+        <div className='fixed inset-0 bg-black/40 flex items-center justify-center z-50 px-4'>
+          <div className='bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 text-center'>
+            <div className='flex justify-center mb-3'>
+              <KeyRound
+                size={32}
+                className='text-orange-500'
+              />
+            </div>
+            <h3 className='font-semibold text-warm-900 text-lg mb-1'>
+              {t("admin.tempPasswordTitle")}
+            </h3>
+            <p className='text-warm-500 text-sm mb-4'>{nouveauMdp.nom}</p>
+
+            {/* Le mot de passe, en gros, facile à lire et à dicter */}
+            <div className='font-mono text-2xl tracking-widest font-bold text-warm-900 bg-warm-50 border border-warm-200 rounded-xl py-3 mb-3 select-all'>
+              {nouveauMdp.motDePasse}
+            </div>
+            <button
+              onClick={copierMotDePasse}
+              className='inline-flex items-center gap-1.5 text-xs text-orange-500 hover:text-orange-700 font-medium mb-4'
+            >
+              <Copy size={12} /> {t("admin.copy")}
+            </button>
+
+            <p className='text-warm-400 text-xs leading-relaxed mb-5'>
+              {t("admin.tempPasswordSub")}
+            </p>
+            <button
+              onClick={() => setNouveauMdp(null)}
+              className='w-full py-2.5 rounded-xl font-semibold text-white text-sm hover:opacity-90 transition-opacity'
+              style={{
+                background: "linear-gradient(135deg, #F59E0B, #EA580C)",
+              }}
+            >
+              {t("admin.close")}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
