@@ -251,6 +251,7 @@ Return ONLY this JSON on one line:
         const reponse = await envoyerMessage(systemPrompt, [], texte, 0.2, modelAUtiliser, {
             format: SCHEMA_TRADUCTION,
             maxTokens: 400,
+            etiquette: `traduction (${texte.split(/\s+/).length} mots)`,
         })
         const clean = reponse.replace(/```json|```/g, '').trim()
 

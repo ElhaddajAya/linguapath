@@ -445,7 +445,7 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","type":"..."}]}`
             messagePourModele,
             0.2,              // température basse → stable, pas "créatif"
             'gpt-4o-mini',
-            { format: SCHEMA_CORRECTION, maxTokens: 300 }
+            { format: SCHEMA_CORRECTION, maxTokens: 300, etiquette: 'correction' }
         )
         const brutes = lireJSON(brut)?.erreurs
         erreursModele = (Array.isArray(brutes) ? brutes : [])
@@ -649,7 +649,7 @@ Reply only in JSON: {"learner_answers":["...","...","..."]}`
     try
     {
         const brut = await envoyerMessage(systemPrompt, [], 'Write the 3 learner answers.', 0.5, 'gpt-4o-mini',
-            { format: SCHEMA_SUGGESTIONS, maxTokens: 120 })
+            { format: SCHEMA_SUGGESTIONS, maxTokens: 120, etiquette: 'suggestions' })
         const json = lireJSON(brut)
         return Array.isArray(json?.learner_answers) ? json.learner_answers : []
     } catch (err)
@@ -688,7 +688,7 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
             message,
             0.6,                  // température moyenne → naturel, mais moins d'inventions
             'gpt-4o-mini',
-            { format: SCHEMA_REPONSE, maxTokens: 300 }
+            { format: SCHEMA_REPONSE, maxTokens: 300, etiquette: 'personnage' }
         )
         const json = lireJSON(brut)
         if (!json?.reponse) return { reponse: (brut || '').replace(/```json|```/g, '').trim(), suggestions: [] }
@@ -803,7 +803,7 @@ async function repondreEnPersonnageStream(message, historique, scenario, niveau,
         message,
         onMorceau,
         0.6,                  // même température que la version normale
-        { maxTokens: 200 }
+        { maxTokens: 200, etiquette: 'personnage (mot par mot)' }
     )
     let reponse = raccourcir(enleverQuestionFinDeScene((texte || '').trim(), historiquePropre), niveau)
 

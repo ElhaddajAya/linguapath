@@ -180,7 +180,8 @@ Extract up to 5 useful phrases following all the rules above.`
             [],
             messageUser,
             1,
-            'gpt-4o-mini'
+            'gpt-4o-mini',
+            { etiquette: 'learning log' }
         )
 
         // 5. Parser le JSON retourné par OpenAI — on s'attend à un tableau d'objets { phrase, traduction, pattern }

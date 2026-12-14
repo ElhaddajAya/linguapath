@@ -87,6 +87,27 @@ const construireMessages = (systemPrompt, historique, messageUser) => [
     { role: 'user', content: messageUser },
 ]
 
+// ── Ligne de log détaillée pour un appel local ──
+// Ollama renvoie ses propres mesures (en nanosecondes) : on sépare
+//   - l'attente (la demande attendait son tour : Ollama traite une demande à la fois sur CPU)
+//   - la lecture du prompt (proportionnelle au nombre de tokens du prompt)
+//   - l'écriture de la réponse
+function logAppelLocal(etiquette, debut, stats)
+{
+    const s = (ns) => ((ns || 0) / 1e9).toFixed(1)
+    const total = (Date.now() - debut) / 1000
+    if (!stats?.total_duration)
+    {
+        console.log(`[IA locale] ${etiquette} → ${total.toFixed(1)} s`)
+        return
+    }
+    const attente = Math.max(0, total - stats.total_duration / 1e9)
+    console.log(`[IA locale] ${etiquette} → ${total.toFixed(1)} s ` +
+        `(attente ${attente.toFixed(1)} s | prompt ${stats.prompt_eval_count || 0} tokens en ${s(stats.prompt_eval_duration)} s ` +
+        `| réponse ${stats.eval_count || 0} tokens en ${s(stats.eval_duration)} s` +
+        `${stats.load_duration > 1e9 ? ` | chargement ${s(stats.load_duration)} s` : ''})`)
+}
+
 // ── Appel au modèle LOCAL (Ollama) ───────────────────────────────
 const appelerOllama = async (messages, temperature, options = {}) =>
 {
@@ -114,7 +135,7 @@ const appelerOllama = async (messages, temperature, options = {}) =>
     }
 
     const donnees = await reponse.json()
-    return donnees.message.content
+    return { texte: donnees.message.content, stats: donnees }
 }
 
 // ── Appel au modèle EN LIGNE (OpenAI), comme dans la V1 ──────────
@@ -172,9 +193,9 @@ const envoyerMessage = async (
     {
         // une ligne dans le terminal du backend pour chaque appel → on voit que le modèle local répond, et en combien de temps
         const debut = Date.now()
-        const reponse = await appelerOllama(messages, temperature, options)
-        console.log(`[IA locale] ${OLLAMA_MODEL} → ${((Date.now() - debut) / 1000).toFixed(1)} s`)
-        return reponse
+        const { texte, stats } = await appelerOllama(messages, temperature, options)
+        logAppelLocal(options.etiquette || OLLAMA_MODEL, debut, stats)
+        return texte
     }
 
     // Mode cloud : si internet coupe en plein appel et qu'on est en "auto",
@@ -191,7 +212,7 @@ const envoyerMessage = async (
         {
             console.warn('OpenAI indisponible, bascule sur le modèle local :', err.message)
             dernierTestInternet = { date: Date.now(), ok: false }
-            return appelerOllama(messages, temperature, options)
+            return (await appelerOllama(messages, temperature, options)).texte
         }
         throw err
     }
@@ -240,6 +261,7 @@ const envoyerMessageStream = async (systemPrompt, historique = [], messageUser, 
     const decodeur = new TextDecoder()
     let reste = ''
     let texteComplet = ''
+    let statsStream = null
 
     while (true)
     {
@@ -253,7 +275,9 @@ const envoyerMessageStream = async (systemPrompt, historique = [], messageUser, 
         for (const ligne of lignes)
         {
             if (!ligne.trim()) continue
-            const morceau = JSON.parse(ligne).message?.content || ''
+            const objet = JSON.parse(ligne)
+            if (objet.done) statsStream = objet   // le dernier morceau contient les mesures d'Ollama
+            const morceau = objet.message?.content || ''
             if (morceau)
             {
                 texteComplet += morceau
@@ -262,7 +286,7 @@ const envoyerMessageStream = async (systemPrompt, historique = [], messageUser, 
         }
     }
 
-    console.log(`[IA locale] ${OLLAMA_MODEL} (stream) → ${((Date.now() - debut) / 1000).toFixed(1)} s`)
+    logAppelLocal(options.etiquette || `${OLLAMA_MODEL} (stream)`, debut, statsStream)
     return texteComplet
 }
 
