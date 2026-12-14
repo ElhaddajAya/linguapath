@@ -1,6 +1,7 @@
 // Gère la sauvegarde et la récupération des conversations
 
 const Conversation = require('../models/Conversation')
+const { TITRES_EN } = require('../data/traductionsEn')
 const Scenario = require('../models/Scenario')
 
 // ── POST /api/conversations ──
@@ -52,6 +53,7 @@ const sauvegarderConversation = async (req, res) =>
             userId: req.user._id,
             scenarioId,
             scenarioTitre: scenario.titre,
+            scenarioTitreEn: scenario.titreEn || TITRES_EN[scenario.titre] || '',
             scenarioEmoji: scenario.emoji,
             langue: scenario.langue,
             niveau: niveauUser,
@@ -87,7 +89,13 @@ const getConversations = async (req, res) =>
             .select('-messages')        // On n'envoie pas les messages dans la liste
         // pour alléger la réponse
 
-        res.json({ conversations })
+        // Les anciennes conversations n'ont pas de titre anglais → on le complète
+        res.json({
+            conversations: conversations.map(c => ({
+                ...c.toObject(),
+                scenarioTitreEn: c.scenarioTitreEn || TITRES_EN[c.scenarioTitre] || '',
+            })),
+        })
 
     } catch (err)
     {
@@ -111,7 +119,12 @@ const getConversationById = async (req, res) =>
             return res.status(404).json({ message: 'Conversation introuvable' })
         }
 
-        res.json({ conversation })
+        res.json({
+            conversation: {
+                ...conversation.toObject(),
+                scenarioTitreEn: conversation.scenarioTitreEn || TITRES_EN[conversation.scenarioTitre] || '',
+            },
+        })
 
     } catch (err)
     {

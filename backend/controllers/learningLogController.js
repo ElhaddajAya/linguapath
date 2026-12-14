@@ -2,6 +2,7 @@
 // et la récupération du Learning Log de l'utilisateur
 
 const LearningEntry = require('../models/LearningEntry')
+const { themeEn } = require('../data/traductionsEn')
 const Scenario = require('../models/Scenario')
 const { envoyerMessage } = require('../services/aiService')
 
@@ -277,7 +278,8 @@ const getLearningLog = async (req, res) =>
         const entries = await LearningEntry.find(filtre)
             .sort({ createdAt: -1 }) // Plus récentes en premier
 
-        res.json({ entries })
+        // themeEn = thème en anglais (interface EN)
+        res.json({ entries: entries.map(e => ({ ...e.toObject(), themeEn: themeEn(e.theme) })) })
 
     } catch (err)
     {

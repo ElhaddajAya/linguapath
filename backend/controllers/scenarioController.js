@@ -1,3 +1,4 @@
+const { enrichirScenario } = require('../data/traductionsEn')
 const Scenario = require('../models/Scenario')
 const { lireModeIA } = require('../services/aiService')
 
@@ -31,7 +32,7 @@ const getScenarios = async (req, res) =>
             return indexNiveau >= indexMin && indexNiveau <= indexMax && visibleEnLocal
         })
 
-        res.json({ scenarios: filtres })
+        res.json({ scenarios: filtres.map(enrichirScenario) })
 
     } catch (err)
     {
@@ -50,7 +51,7 @@ const getScenarioById = async (req, res) =>
         {
             return res.status(404).json({ message: 'Scénario introuvable' })
         }
-        res.json({ scenario })
+        res.json({ scenario: enrichirScenario(scenario) })
     } catch (err)
     {
         res.status(500).json({ message: 'Erreur serveur', error: err.message })
