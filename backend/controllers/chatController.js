@@ -105,6 +105,7 @@ const EXEMPLES_CORRECTION = {
     'Français': `"Je voudrais un café, s'il vous plaît." → {"erreurs":[]}
 "On peut payer par carte ? Il est quelle heure ?" → {"erreurs":[]}
 "Je prendrais une soupe. Vous habitez où ?" → {"erreurs":[]}
+"Est-ce qu'il y a un parking ?" → {"erreurs":[]}
 "Ils mange au restaurant. C'est tres bon." → {"erreurs":[{"faux":"Ils mange","correct":"Ils mangent","type":"verbe"},{"faux":"tres","correct":"très","type":"accent"}]}
 "J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","type":"accent"},{"faux":"deux jour","correct":"deux jours","type":"accord"}]}`,
 
@@ -152,6 +153,26 @@ function chercherFautesFrequentes(message, langue)
     if (langue === 'Anglais' && id)
     {
         trouvees.push({ faux: id[2], correct: "I'd", explication: 'apostrophe manquante' })
+    }
+
+    // Français : "voire" après un verbe comme "aimerais / veux / peux" → "voir" (le verbe)
+    const voire = message.match(/(aimerais|aimerai|voudrais|veux|veut|peux|peut|pouvez|vais|va|allons|faut|souhaite|souhaiterais)\s+(voire)(?!\p{L})/iu)
+    if (langue === 'Français' && voire)
+    {
+        trouvees.push({ faux: voire[2], correct: 'voir', explication: 'orthographe (« voir » = le verbe)' })
+    }
+
+    // Français : apostrophe oubliée dans des mots qui n'existent pas sans elle ("cest", "jai"…)
+    const APOSTROPHES_FR = { cest: "c'est", jai: "j'ai", jaime: "j'aime", jaimerais: "j'aimerais", jaimerai: "j'aimerai", quil: "qu'il", daccord: "d'accord", jetais: "j'étais", jhabite: "j'habite" }
+    if (langue === 'Français')
+    {
+        for (const mot of message.match(/\p{L}+/gu) || [])
+        {
+            const bon = APOSTROPHES_FR[mot.toLowerCase()]
+            if (!bon) continue
+            const correct = mot[0] === mot[0].toUpperCase() ? bon[0].toUpperCase() + bon.slice(1) : bon
+            trouvees.push({ faux: mot, correct, explication: 'apostrophe manquante' })
+        }
     }
 
     // Espagnol : "si" au début pour dire "oui" ("Si", "Si, quiero...") → "Sí"
@@ -365,6 +386,9 @@ function filtrerCorrections(erreurs, message)
     return (Array.isArray(erreurs) ? erreurs : [])
         .filter(e => e && e.faux && e.correct)
         .filter(e => !changeSeulementLaForme(e.faux, e.correct, message))
+        // "Est-ce qu'il y a… ?" est du français correct : le remplacer par "Y a-t-il… ?"
+        // change seulement le registre, ce n'est pas une faute
+        .filter(e => !(/est[- ]?ce qu/i.test(e.faux) && !/est-ce qu/i.test(e.correct)))
         // une correction qui AJOUTE seulement des mots déjà écrits dans le message = doublon
         // (ex : "i sneeze" → déjà "i" → "I", puis "sneeze" → "I sneeze")
         .filter(e =>
