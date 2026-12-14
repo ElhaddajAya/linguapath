@@ -101,7 +101,10 @@ function logAppelLocal(etiquette, debut, stats)
         console.log(`[IA locale] ${etiquette} → ${total.toFixed(1)} s`)
         return
     }
-    const attente = Math.max(0, total - stats.total_duration / 1e9)
+    // total_duration d'Ollama compte aussi le temps passé dans SA file d'attente
+    // → attente = temps total - (chargement + lecture du prompt + écriture de la réponse)
+    const travail = ((stats.load_duration || 0) + (stats.prompt_eval_duration || 0) + (stats.eval_duration || 0)) / 1e9
+    const attente = Math.max(0, total - travail)
     console.log(`[IA locale] ${etiquette} → ${total.toFixed(1)} s ` +
         `(attente ${attente.toFixed(1)} s | prompt ${stats.prompt_eval_count || 0} tokens en ${s(stats.prompt_eval_duration)} s ` +
         `| réponse ${stats.eval_count || 0} tokens en ${s(stats.eval_duration)} s` +
