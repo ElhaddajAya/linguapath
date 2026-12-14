@@ -805,7 +805,19 @@ async function repondreEnPersonnageStream(message, historique, scenario, niveau,
         0.6,                  // même température que la version normale
         { maxTokens: 200 }
     )
-    const reponse = raccourcir(enleverQuestionFinDeScene((texte || '').trim(), historiquePropre), niveau)
+    let reponse = raccourcir(enleverQuestionFinDeScene((texte || '').trim(), historiquePropre), niveau)
+
+    // Question déjà posée (ex : "Are you ready to order?" alors que la commande est faite) :
+    // le texte est déjà affiché, on ne peut pas régénérer → on enlève cette question du texte final
+    // (le texte final remplace la bulle à l'écran)
+    const nouvelleQuestion = derniereQuestion(reponse)
+    const phrases = decouperPhrases(reponse)
+    const dejaPosees = historiquePropre.filter(m => m.role === 'assistant').map(m => derniereQuestion(m.contenu)).filter(Boolean)
+    if (nouvelleQuestion && phrases.length > 1 && dejaPosees.some(q => memeQuestion(q, nouvelleQuestion)))
+    {
+        console.log('[chat] question déjà posée (mot par mot) → enlevée')
+        reponse = phrases.slice(0, -1).join(' ')
+    }
 
     // 2. Les suggestions, demandées après (même appel et même nettoyage que la "protection 4")
     const dejaDit = (historique || []).filter(m => m.role === 'user').map(m => m.contenu).concat(message)
@@ -920,8 +932,14 @@ const envoyerMessageChatStream = async (req, res) =>
         const derniereReplique = (dernierMessageIA?.contenu || '')
             .split('\n').filter(l => !l.trim().startsWith('💡')).join(' ').trim()
 
-        // 1. La correction démarre en même temps que la réplique.
-        //    Dès qu'elle est prête, je l'envoie au frontend.
+        // 1. La réplique (mot par mot) part EN PREMIER : sur la station (CPU), Ollama traite
+        //    les demandes une par une → l'apprenant voit la réponse arriver plus tôt.
+        const promesseReplique = repondreEnPersonnageStream(
+            message, historique, scenario, niveauUser, langueEN, estLangueNonLatine,
+            (morceau) => envoyer({ type: 'morceau', texte: morceau })
+        )
+
+        // 2. La correction est demandée juste après. Dès qu'elle est prête, je l'envoie au frontend.
         const promesseCorrections = (estMessageTechnique
             ? Promise.resolve([])
             : corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique)
@@ -931,14 +949,11 @@ const envoyerMessageChatStream = async (req, res) =>
             return corrections
         })
 
-        // 2. La réplique (mot par mot) puis les suggestions
-        const { reponse, suggestions } = await repondreEnPersonnageStream(
-            message, historique, scenario, niveauUser, langueEN, estLangueNonLatine,
-            (morceau) => envoyer({ type: 'morceau', texte: morceau })
-        )
+        // 3. Fin de la réplique, puis les suggestions
+        const { reponse, suggestions } = await promesseReplique
         envoyer({ type: 'suggestions', data: suggestions })
 
-        // 3. J'attends la fin de la correction, puis j'envoie le texte complet (même format qu'avant)
+        // 4. J'attends la fin de la correction, puis j'envoie le texte complet (même format qu'avant)
         const corrections = await promesseCorrections
         const lignesCorrection = corrections.map(e => `💡 Correction : "${e.faux}" → "${e.correct}" — ${e.explication}`)
         const reponseIA = lignesCorrection.length
