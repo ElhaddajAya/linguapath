@@ -22,7 +22,7 @@ Points importants :
   tout le dossier `~/linguapath` avec la station. Le serveur sert donc directement `~/linguapath/frontend/dist`.
 - **Node n'est pas installé sur la station.** On lance donc `npm` dans un conteneur `node:20` temporaire.
 - La configuration du backend est dans `~/linguapath/backend/.env` (jamais envoyé sur GitHub) :
-  `PORT=8686`, `MONGO_URI` (Mongo local), `AI_PROVIDER=local`, `OLLAMA_URL`, `OLLAMA_MODEL`, `JWT_SECRET`, `FRONTEND_URL`.
+  `PORT=8686`, `MONGO_URI` (Mongo local), `AI_PROVIDER=local`, `OLLAMA_URL`, `OLLAMA_MODEL`, `OLLAMA_NUM_THREAD` (nombre de threads CPU du modèle), `JWT_SECRET`, `FRONTEND_URL`.
 - La station tourne **sur CPU** (pas de GPU) : environ 38 s par message.
 
 ## Mettre à jour l'application (le cas le plus courant)

@@ -17,6 +17,11 @@
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434'
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'gemma4:e2b'
 
+// Nombre de threads CPU pour Ollama (facultatif, dans .env : OLLAMA_NUM_THREAD=2)
+// Sur la station (i5-6500, 4 cœurs), 2 threads écrivent ~4 fois plus vite que 4 (mesuré le 14/12).
+// Vide = Ollama choisit tout seul.
+const OLLAMA_NUM_THREAD = Number(process.env.OLLAMA_NUM_THREAD) || undefined
+
 // Le mode actuel. On le garde dans une variable pour pouvoir le changer
 // depuis la page admin, sans redémarrer le serveur.
 let modeIA = process.env.AI_PROVIDER || 'auto'
@@ -128,6 +133,7 @@ const appelerOllama = async (messages, temperature, options = {}) =>
                 temperature,
                 num_predict: options.maxTokens || 400, // longueur max de la réponse
                 num_ctx: 4096,                         // taille de la "mémoire" du modèle
+                num_thread: OLLAMA_NUM_THREAD,
             },
         }),
     })
@@ -250,7 +256,7 @@ const envoyerMessageStream = async (systemPrompt, historique = [], messageUser, 
             stream: true,
             think: false,
             keep_alive: -1,
-            options: { temperature, num_predict: options.maxTokens || 400, num_ctx: 4096 },
+            options: { temperature, num_predict: options.maxTokens || 400, num_ctx: 4096, num_thread: OLLAMA_NUM_THREAD },
         }),
     })
 
@@ -304,7 +310,8 @@ const prechargerModele = async () =>
         await fetch(`${OLLAMA_URL}/api/generate`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ model: OLLAMA_MODEL, keep_alive: -1 }), // sans prompt = juste charger
+            // sans prompt = juste charger, avec les mêmes réglages que nos appels (sinon Ollama recharge au 1er message)
+            body: JSON.stringify({ model: OLLAMA_MODEL, keep_alive: -1, options: { num_ctx: 4096, num_thread: OLLAMA_NUM_THREAD } }),
         })
         console.log(`Modèle local ${OLLAMA_MODEL} chargé en mémoire ✅`)
     } catch (err)
