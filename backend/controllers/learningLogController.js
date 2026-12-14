@@ -5,6 +5,25 @@ const LearningEntry = require('../models/LearningEntry')
 const { themeEn } = require('../data/traductionsEn')
 const Scenario = require('../models/Scenario')
 const { envoyerMessage } = require('../services/aiService')
+const { preparerCandidates, nettoyerPattern, ressemblance } = require('../services/extractionPhrases')
+
+const LANGUES_EN = { Anglais: 'English', Espagnol: 'Spanish', Français: 'French', Allemand: 'German', Arabe: 'Arabic', Chinois: 'Chinese', Japonais: 'Japanese', Coréen: 'Korean' }
+
+// Réponse imposée au modèle (option format d'Ollama) : le JSON est toujours lisible
+const SCHEMA_EXTRACTION = {
+    type: 'object',
+    properties: {
+        phrases: {
+            type: 'array', maxItems: 5,
+            items: {
+                type: 'object',
+                properties: { numero: { type: 'integer' }, phrase: { type: 'string' }, traduction: { type: 'string' }, pattern: { type: 'string' } },
+                required: ['numero', 'phrase', 'traduction', 'pattern'],
+            },
+        },
+    },
+    required: ['phrases'],
+}
 
 // ── POST /api/learning-log/extraire ──
 // Analyse une conversation et extrait les phrases importantes
@@ -27,198 +46,82 @@ const extrairePhrasesApprises = async (req, res) =>
             return res.status(404).json({ message: 'Scénario introuvable' })
         }
 
-        // 2. Formater l'historique — on préfixe chaque ligne par le rôle
-        const historiqueTexte = messages
-            .map(m => `${m.role === 'user' ? 'LEARNER' : 'AI CHARACTER'}: ${m.contenu}`)
-            .join('\n')
+        // 2. Les phrases candidates : celles de l'apprenant, avec les corrections 💡 du chat
+        //    déjà appliquées (le code prépare, le modèle complète seulement)
+        const candidates = preparerCandidates(messages, langue)
+        if (candidates.length === 0)
+        {
+            return res.status(201).json({ message: '0 phrase extraite (conversation trop courte)', phrases: [] })
+        }
 
-        // 3. Récupérer les patterns déjà existants en BDD pour cette langue
-        // → le modèle les réutilisera au lieu d'en créer de nouveaux à chaque fois
-        const patternsExistants = await LearningEntry.distinct('pattern', {
-            userId: req.user._id,
-            langue,
-        })
+        // 3. Les patterns déjà enregistrés pour cette langue → le modèle les réutilise
+        const patternsExistants = await LearningEntry.distinct('pattern', { userId: req.user._id, langue })
         const patternsConnus = patternsExistants.filter(p => p && p !== 'Général')
 
-        // 4. Prompt d'extraction
-        const systemPrompt = `You are a language learning expert. Extract practical, reusable phrases from this conversation.
+        // 4. Langue de la traduction = langue de l'interface :
+        //    envoyée par le frontend (langueCible), sinon anglais pour qui apprend le français, français pour les autres
+        const cible = req.body.langueCible === 'en' || req.body.langueCible === 'fr'
+            ? req.body.langueCible
+            : (langue === 'Français' ? 'en' : 'fr')
+        const nomCible = cible === 'en' ? 'English' : 'French'
+        const langueEN = LANGUES_EN[langue] || langue
 
-WHAT TO EXTRACT :
-Your goal is to find phrases the learner can REUSE in a real-life situation similar to this scenario.
-Source matters — follow this priority:
-1. LEARNER phrases FIRST — always prefer phrases said by the learner.
-2. AI CHARACTER phrases ONLY if they are useful for the learner's role — for example a doctor's question that a learner might need to understand or reuse.
-3. NEVER extract phrases that only make sense for the AI's role — for example a shop assistant saying "Would you like to try it on?" is NOT useful for someone who plays the customer.
+        // 5. Prompt court (≈ 400 tokens au lieu de ≈ 2 500) + schéma JSON imposé
+        const systemPrompt = `You help a learner of ${langueEN} (level ${niveau || 'A1'}). Below are sentences the LEARNER said in the role-play "${scenario.titre}".
+Choose the ${Math.min(5, candidates.length)} most useful sentences for real life (skip simple greetings and thanks). For each one, give:
+- "numero": its number in the list
+- "phrase": the sentence in ${langueEN}. If it still has a mistake (spelling, accent, verb, gender, missing word), write the CORRECT version. Keep the same meaning. If it is correct, copy it.
+- "traduction": a natural translation into ${nomCible}, with the same person ("I" stays "I").
+- "pattern": the reusable frame, in ${langueEN}: the fixed beginning + "..." for the part that changes, 2 to 4 words. Examples: "Quiero ...", "I'd like ...", "Je voudrais ...", "Ich möchte ...", "¿Dónde está ...?", "Is there ...?". No frame → "Général".
+${patternsConnus.length ? `Patterns already used (reuse one EXACTLY if it fits): ${patternsConnus.slice(0, 15).map(p => `"${p}"`).join(', ')}\n` : ''}Reply only in JSON.`
 
-Ask yourself: "Would the LEARNER say or need this phrase in a similar real situation?"
-→ YES → extract it.
-→ NO, only the AI character would say it → skip it.
+        const messageUser = candidates.map((c, i) => `${i + 1}. ${c}`).join('\n')
 
-A phrase is worth extracting if ALL of these are true :
-  ✅ Useful in real life — someone would actually say this in a similar real situation
-  ✅ Contains specific vocabulary related to the scenario theme (medical, shopping, travel, work...)
-  ✅ Grammatically correct — NEVER extract a phrase containing an error
-     (the learner may have made mistakes — skip those phrases entirely)
-  ✅ Natural and complete — a real person would say it exactly as-is
-
-A phrase is NOT worth extracting if ANY of these apply :
-  ❌ Too basic : "Hello", "Thank you", "Yes", "No", "Okay", "See you", "I understand"
-  ❌ Too vague and usable in any situation without specific vocabulary
-  ❌ Contains a grammar or spelling error (even if said by the learner)
-  ❌ Too specific to this exact exchange (unique names, one-time specific numbers)
-
-REAL-LIFE USEFULNESS TEST — ask yourself :
-"If someone goes to a doctor / shop / interview tomorrow, would this phrase help them?"
-→ YES + has specific vocabulary → extract it
-→ NO or too generic → skip it
-
-GOOD examples for a medical scenario :
-  ✅ "It comes and goes, especially when I bend over." — specific symptom description
-  ✅ "The pain radiates to my left leg." — medical vocabulary, reusable
-  ✅ "I've been taking ibuprofen for the pain." — useful medical context
-  ✅ "I'd like to get a referral to a specialist." — useful administrative phrase
-  ✅ "What brings you to the clinic today?" — useful for understanding/context
-  ❌ "Yes it does." — too basic
-  ❌ "That sounds good." — too vague
-  ❌ "Hello doctor." — too basic
-
-- Maximum 5 phrases total
-- Each phrase: 3 to 12 words
-
-═══════════════════════════════════════════════
-PHRASE COMPLETENESS — the first mandatory check
-═══════════════════════════════════════════════
-Every extracted phrase MUST be a complete, standalone utterance
-that a real person would say exactly as-is in a real conversation.
-
-✅ COMPLETE — extract these :
-  "I'm sorry to hear that."
-  "I'm looking forward to meeting you."
-  "I have had a headache since this morning."
-  "Can I get a referral?"
-  "What brings you in today?"
-
-❌ INCOMPLETE — NEVER extract these :
-  "I'm looking forward to"     ← missing object, nobody says this alone
-  "I have been"                ← unfinished sentence
-  "Can I get"                  ← unfinished sentence
-  "I'm sorry to"               ← this is a pattern, not a phrase
-  "Let me"                     ← unfinished
-
-SIMPLE TEST before extracting : would a native speaker say this phrase
-exactly as-is and be fully understood? If NO → skip it.
-
-═══════════════════════════════════════════════
-TRANSLATION RULE — mandatory
-═══════════════════════════════════════════════
-"traduction" MUST always be in FRENCH, regardless of the conversation language.
-  ✅ "traduction": "Je suis désolé d'entendre ça"
-  ❌ "traduction": "I'm sorry to hear that" ← FORBIDDEN
-
-═══════════════════════════════════════════════
-PATTERN ASSIGNMENT
-═══════════════════════════════════════════════
-STEP 1 — ALWAYS try to find a pattern first.
-STEP 2 — Only use "Général" if truly no reusable grammatical frame exists.
-
-HOW TO FIND A PATTERN :
-Look at the beginning or end of the phrase. Is there a fixed grammatical structure
-where only the middle/end changes depending on the situation?
-
-TEST — replace the variable part with something else :
-  "두 봉지 사면 9,000원 드릴게요." → Can I say "세 봉지 사면 X원 드릴게요" ? YES → Pattern : "...사면 ...드릴게요"
-  "다음에 또 오세요!"              → Can I say "다음에 또 전화하세요" ?       YES → Pattern : "다음에 또..."
-  "총 10,000원이에요."             → Can I say "총 X원이에요" ?               YES → Pattern : "총 ...이에요"
-  "어떤 반찬을 찾고 계세요?"        → Can I say "어떤 X을 찾고 계세요?" ?      YES → Pattern : "어떤 ...을/를 찾고 계세요?"
-  "I encountered a bug that was tricky to fix." → Can I generalize this? NO → "Général"
-
-${patternsConnus.length > 0 ? `EXISTING PATTERNS IN DATABASE — check these FIRST :
-${patternsConnus.map(p => `  "${p}"`).join('\n')}
-
-For each extracted phrase :
-1. Does it fit one of the EXISTING patterns above? → YES : copy it EXACTLY
-2. No match → go to STEP 1 above and try to create a new pattern
-3. No pattern possible → "Général"
-
-` : ''}
-PATTERN RULES :
-- Write the pattern in THE SAME LANGUAGE as the phrase — NEVER in French
-- If the phrase is in English → pattern in English : "I have...", "Can I...?"
-- If the phrase is in Spanish → pattern in Spanish : "Tengo...", "¿Puede...?"
-- If the phrase is in Korean → pattern in Korean : "...주세요", "...있나요?"
-- Use "..." where the variable part goes
-- Short : 2 to 5 words maximum including "..."
-- Broad enough that 3+ different phrases could fit it
-
-GOOD patterns by language :
-  English  : "I have...", "I've been...", "Can I...?", "Could you...?", "I'd like...", "I'm looking for..."
-  Spanish  : "Tengo...", "¿Puede...?", "Me duele...", "Quisiera...", "¿Cuánto cuesta...?"
-  Korean   : "...고 싶어요", "...주세요", "...있나요?", "...이에요", "...드릴게요", "다음에...", "총 ...이에요", "어떤 ...을/를..."
-  Japanese : "...をください", "...はありますか?", "...たいです", "...ですね"
-  Arabic   : "...أريد", "هل يمكنني...?", "...من فضلك", "كم...؟"
-
-USE "Général" ONLY when :
-  - The phrase is a fixed expression with no variable part at all
-  - The phrase is too situation-specific to generalize
-  Examples : "I see.", "That makes sense.", "I encountered a bug that was tricky to fix."
-
-NEVER do this :
-  ❌ Assign "Général" without first trying STEP 1
-  ❌ "We're using... for the..."  → meaningless truncation
-  ❌ "I have been having"         → too specific, use "I have..." instead
-Return ONLY a valid JSON array, no markdown :
-[{"phrase":"...","traduction":"[FRENCH]","pattern":"..."}]`
-
-        const messageUser = `Conversation in ${langue} (level ${niveau}, scenario: "${scenario.titre}", theme: "${scenario.theme}"):
-
-${historiqueTexte}
-
-Extract up to 5 useful phrases following all the rules above.`
-
-        const reponseRaw = await envoyerMessage(
-            systemPrompt,
-            [],
-            messageUser,
-            1,
-            'gpt-4o-mini',
-            { etiquette: 'learning log' }
-        )
-
-        // 5. Parser le JSON retourné par OpenAI — on s'attend à un tableau d'objets { phrase, traduction, pattern }
         let phrasesExtraites = []
         try
         {
-            // On nettoie les caractères problématiques avant de parser
-            const clean = reponseRaw
-                .replace(/```json|```/g, '')
-                .replace(/[\u0000-\u001F\u007F-\u009F]/g, '') // caractères de contrôle
-                .trim()
-
-            try
-            {
-                phrasesExtraites = JSON.parse(clean)
-            } catch
-            {
-                // Tentative avec regex si le JSON est mal formé
-                const match = clean.match(/\[[\s\S]*\]/)
-                if (match)
-                {
-                    try { phrasesExtraites = JSON.parse(match[0]) } catch { }
-                }
-            }
-
-            if (!Array.isArray(phrasesExtraites)) phrasesExtraites = []
-
+            const brut = await envoyerMessage(systemPrompt, [], messageUser, 0.2, 'gpt-4o-mini',
+                { format: SCHEMA_EXTRACTION, maxTokens: 600, etiquette: 'learning log' })
+            const json = JSON.parse(String(brut).replace(/```json|```/g, '').trim())
+            phrasesExtraites = Array.isArray(json?.phrases) ? json.phrases : []
         } catch (err)
         {
-            console.warn('Parsing extraction échoué :', err.message)
-            phrasesExtraites = []
+            console.warn('[learning log] JSON illisible :', err.message)
         }
 
-        // 6. Dédupliquer — éviter les phrases déjà existantes en BDD
+        // 6. Vérification par le code
+        const vus = new Set()
+        phrasesExtraites = phrasesExtraites
+            .filter(p => Number.isInteger(p?.numero) && p.numero >= 1 && p.numero <= candidates.length && !vus.has(p.numero) && vus.add(p.numero))
+            .map(p =>
+            {
+                const candidate = candidates[p.numero - 1]
+                // une "correction" trop différente de la phrase de l'apprenant = phrase inventée
+                // (sa traduction et son pattern ne valent rien non plus) → on l'écarte
+                if (!p.phrase || ressemblance(candidate, p.phrase) < 0.4) return null
+                const phrase = p.phrase.trim()
+                return {
+                    phrase,
+                    traduction: (p.traduction || '').trim(),
+                    pattern: nettoyerPattern(p.pattern, phrase, patternsConnus),
+                }
+            })
+            // pas de traduction, ou "traduction" = la phrase elle-même → inutile
+            .filter(p => p && p.traduction && p.traduction.toLowerCase() !== p.phrase.toLowerCase())
+            .slice(0, 5)
+
+        console.log(`[learning log] ${candidates.length} candidates → ${phrasesExtraites.length} phrases`)
+
+        // Mode simulation (script de test) : on renvoie le résultat sans rien enregistrer
+        if (req.simulation)
+        {
+            return res.status(200).json({ candidates, phrases: phrasesExtraites })
+        }
+
+        // 7. Dédupliquer — éviter les phrases déjà existantes en BDD
         const entries = []
 
-        for (const p of phrasesExtraites.filter(p => p.phrase && p.traduction))
+        for (const p of phrasesExtraites)
         {
             // On vérifie si cette phrase existe déjà pour cet utilisateur + langue
             const existe = await LearningEntry.findOne({
@@ -240,7 +143,7 @@ Extract up to 5 useful phrases following all the rules above.`
                 scenarioTitre: scenario.titre,
                 conversationId: conversationId || null,
                 source: 'auto',
-                pattern: p.pattern?.trim() || 'Général', // Si pas de pattern, on met "Général"
+                pattern: p.pattern || 'Général',
             })
         }
 

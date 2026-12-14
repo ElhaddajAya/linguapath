@@ -1055,4 +1055,4 @@ const envoyerMessageChatStream = async (req, res) =>
     }
 }
 
-module.exports = { envoyerMessageChat, envoyerMessageChatStream, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }
+module.exports = { envoyerMessageChat, envoyerMessageChatStream, decouperPhrases, ressemblance, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }
