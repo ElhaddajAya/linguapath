@@ -83,6 +83,17 @@ Au démarrage, les logs de `linguatalk-app` doivent afficher :
 
 Puis ouvrir `http://<adresse-station>:8686` dans le navigateur.
 
+## Changer le mot de passe d'un compte (ex : admin)
+
+```bash
+cd ~/linguapath/backend
+read -s NOUVEAU_MDP        # tape le nouveau mot de passe (rien ne s'affiche), puis Entrée
+docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -e NOUVEAU_MDP="$NOUVEAU_MDP" \
+  -v "$PWD":/app -w /app node:20 node scripts/changerMotDePasse.js admin@linguapath.com
+unset NOUVEAU_MDP
+```
+Si le compte admin n'existe pas encore, ajouter `--creer-admin` à la fin de la commande `docker run`.
+
 ## Règles de la station
 
 - On utilise **seulement le port 8686**. Les ports 8000, 8001, 8002 et 8765 sont pris par d'autres services.
