@@ -662,12 +662,20 @@ Reply only in JSON: {"reponse":"...","learner_answers":["...","...","..."]}`}`
 }
 
 // ── Appel de secours : seulement les suggestions, du point de vue de l'apprenant ──
-async function suggestionsSeules(repliquePersonnage, scenario, niveau, langueEN)
+// historiqueRecent (facultatif) : les derniers messages, pour que les suggestions suivent
+// ce qui s'est déjà passé (ex : ne pas proposer « visiter l'appartement » pendant la visite)
+async function suggestionsSeules(repliquePersonnage, scenario, niveau, langueEN, historiqueRecent = [])
 {
+    const resume = historiqueRecent
+        .slice(-6)
+        .map(m => `${m.role === 'user' ? 'Learner' : 'Other person'}: ${(m.contenu || '').split('\n').filter(l => !l.trim().startsWith('💡')).join(' ').trim()}`)
+        .filter(l => !l.endsWith(':'))
+        .join('\n')
     const systemPrompt =
         `You help a ${langueEN} learner (level ${niveau}) in a role-play. The learner's role (in French): "${scenario.description}"
-The other person just said to the learner: "${repliquePersonnage}"
+${resume ? `What happened just before:\n${resume}\n` : ''}The other person just said to the learner: "${repliquePersonnage}"
 Write 3 short answers (one sentence each) that the LEARNER could say back. The learner answers, the learner does not ask the same question back.
+The answers follow the conversation: never suggest something that is already done or already said (example: do not ask to visit a place you are already visiting).
 In ${langueEN}, level ${niveau}, maximum ${(LIMITES_NIVEAU[niveau] || LIMITES_NIVEAU['A1']).motsSuggestion} words each, 3 different ideas.
 Reply only in JSON: {"learner_answers":["...","...","..."]}`
     try
@@ -749,7 +757,7 @@ async function repondreEnPersonnage(message, historique, scenario, niveau, langu
     if (suggestions.length < 2)
     {
         console.log('[chat] suggestions refaites (mauvais rôle ou doublons)')
-        const secours = (await suggestionsSeules(reponse, scenario, niveau, langueEN)).map(sg => raccourcirSuggestion(sg, niveau))
+        const secours = (await suggestionsSeules(reponse, scenario, niveau, langueEN, [...historiqueNettoye, { role: 'user', contenu: message }])).map(sg => raccourcirSuggestion(sg, niveau))
         suggestions = nettoyerSuggestions(secours, dejaDit, reponse)
     }
 
@@ -845,7 +853,9 @@ async function repondreEnPersonnageStream(message, historique, scenario, niveau,
 
     // 2. Les suggestions, demandées après (même appel et même nettoyage que la "protection 4")
     const dejaDit = (historique || []).filter(m => m.role === 'user').map(m => m.contenu).concat(message)
-    const suggestions = nettoyerSuggestions(await suggestionsSeules(reponse, scenario, niveau, langueEN), dejaDit, reponse)
+    const suggestions = nettoyerSuggestions(
+        await suggestionsSeules(reponse, scenario, niveau, langueEN, [...historiquePropre, { role: 'user', contenu: message }]),
+        dejaDit, reponse)
 
     return { reponse, suggestions }
 }
