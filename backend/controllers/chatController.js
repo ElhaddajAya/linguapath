@@ -934,14 +934,24 @@ const envoyerMessageChatStream = async (req, res) =>
 
         // 1. La réplique (mot par mot) part EN PREMIER : sur la station (CPU), Ollama traite
         //    les demandes une par une → l'apprenant voit la réponse arriver plus tôt.
+        // "debutReplique" se résout au 1er morceau reçu : Ollama a alors commencé la réplique
+        let signalerDebut
+        const debutReplique = new Promise(resolve => { signalerDebut = resolve })
         const promesseReplique = repondreEnPersonnageStream(
             message, historique, scenario, niveauUser, langueEN, estLangueNonLatine,
-            (morceau) => envoyer({ type: 'morceau', texte: morceau })
+            (morceau) =>
+            {
+                signalerDebut()
+                envoyer({ type: 'morceau', texte: morceau })
+            }
         )
+        promesseReplique.then(signalerDebut, signalerDebut) // au cas où aucun morceau n'arrive (erreur)
 
-        // 2. La correction est demandée juste après. Dès qu'elle est prête, je l'envoie au frontend.
-        const promesseCorrections = (estMessageTechnique
-            ? Promise.resolve([])
+        // 2. La correction est demandée seulement quand la réplique a commencé :
+        //    sinon elle peut arriver chez Ollama la première, et la réplique attend derrière elle.
+        //    Dès qu'elle est prête, je l'envoie au frontend.
+        const promesseCorrections = debutReplique.then(() => estMessageTechnique
+            ? []
             : corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique)
         ).then(corrections =>
         {
