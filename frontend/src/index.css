@@ -25,7 +25,8 @@
   --shadow-soft: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
   --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(0, 0, 0, 0.04);
 
-  --font-sans: "DM Sans", system-ui, sans-serif;
+    /* "Twemoji Country Flags" en premier : utilisée SEULEMENT pour les drapeaux, DM Sans pour tout le reste */
+  --font-sans: "Twemoji Country Flags", "DM Sans", system-ui, sans-serif;
   --font-serif: Georgia, serif;
 
   --radius-xl: 12px;

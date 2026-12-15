@@ -49,10 +49,6 @@ const NOMS_LANGUES = {
   Arabe: { fr: "Arabe", en: "Arabic" },
 };
 
-// La langue de l'interface, vue comme une langue à apprendre
-// (interface 'fr' → "Français", interface 'en' → "Anglais")
-const LANGUE_DE_L_INTERFACE = { fr: "Français", en: "Anglais" };
-
 // "Anglais" + interface 'en' → "English"   (si on ne connaît pas la langue, on la laisse telle quelle)
 export function nomLangue(langue, langueInterface)
 {
@@ -61,11 +57,13 @@ export function nomLangue(langue, langueInterface)
 
 // Les langues qu'on peut proposer à l'apprenant :
 //   - hors ligne : seulement les 4 langues du mode hors ligne
-//   - jamais la langue de l'interface (on ne peut pas apprendre la langue qu'on parle déjà)
+//   - toutes ces langues, quelle que soit la langue de l'interface
+//     (ex : un apprenant peut garder l'interface en anglais ET pratiquer l'anglais)
+// langueInterface n'est plus utilisé ici, mais on le garde pour ne pas changer les appels (Quiz.jsx)
+// eslint-disable-next-line no-unused-vars
 export function languesAApprendre(langueInterface)
 {
-  const liste = OFFLINE_MODE ? LANGUES_HORS_LIGNE : TOUTES_LES_LANGUES;
-  return liste.filter((l) => l !== LANGUE_DE_L_INTERFACE[langueInterface]);
+  return OFFLINE_MODE ? LANGUES_HORS_LIGNE : TOUTES_LES_LANGUES;
 }
 
 // Choisir la version anglaise d'un texte si elle existe, sinon le français
