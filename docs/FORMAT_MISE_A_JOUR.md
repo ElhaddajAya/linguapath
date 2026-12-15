@@ -147,12 +147,22 @@ Dossiers sur le serveur (réglables dans le `.env`, `MAJ_DOSSIER`) :
 
 ```
 ~/linguatalk-maj/
-├── arrivee/       ← fichiers déposés à la main (en plus de la clé USB)
-├── en-cours/
-├── traites/
-├── rejetes/
-└── sauvegardes/
+├── arrivee/       ← la « boîte aux lettres » : fichiers déposés à la main (en plus de la clé USB)
+├── en-cours/      ← le fichier qu'on est en train de vérifier et d'appliquer (un seul à la fois)
+├── traites/       ← appliqués avec succès
+├── rejetes/       ← refusés (avec la raison dans l'historique)
+└── sauvegardes/   ← copie de la base avant chaque import
 ```
+
+**Pourquoi `arrivee` ET `en-cours` ?** Dès qu'un fichier est pris en charge, on le **déplace** de
+`arrivee` vers `en-cours`. Ça évite 3 problèmes :
+- le même fichier n'est pas traité **deux fois** (le serveur surveille `arrivee` : s'il y restait, il le reverrait) ;
+- on ne lit pas un fichier **en train d'être copié** (on attend que la copie soit finie, puis on le déplace) ;
+- si le serveur **s'arrête pendant un import** (coupure de courant), au redémarrage on voit tout de suite
+  quel fichier n'est pas allé au bout : celui qui est resté dans `en-cours`. On remet alors la sauvegarde
+  et on le range dans `rejetes`.
+
+Les fichiers de la clé USB sont d'abord **copiés** dans `en-cours` (on ne modifie jamais la clé).
 
 ## 7. Les vérifications et les raisons de rejet
 
