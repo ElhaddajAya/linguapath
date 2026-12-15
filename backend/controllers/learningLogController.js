@@ -106,7 +106,7 @@ ${patternsConnus.length ? `Patterns already used (reuse one EXACTLY if it fits):
                 return {
                     phrase,
                     traduction: (p.traduction || '').trim(),
-                    pattern: nettoyerPattern(p.pattern, phrase, patternsConnus),
+                    pattern: nettoyerPattern(p.pattern, phrase, patternsConnus, langue),
                 }
             })
             // pas de traduction, ou "traduction" = la phrase elle-même → inutile
@@ -116,7 +116,7 @@ ${patternsConnus.length ? `Patterns already used (reuse one EXACTLY if it fits):
         // 2e passage : les patterns trouvés DANS cette extraction comptent aussi
         // ("Quiero ..." et "Quiero algunas ..." dans la même conversation → un seul groupe "Quiero ...")
         const tousLesPatterns = [...patternsConnus, ...phrasesExtraites.map(p => p.pattern)]
-        phrasesExtraites.forEach(p => { p.pattern = nettoyerPattern(p.pattern, p.phrase, tousLesPatterns) })
+        phrasesExtraites.forEach(p => { p.pattern = nettoyerPattern(p.pattern, p.phrase, tousLesPatterns, langue) })
 
         console.log(`[learning log] ${candidates.length} candidates → ${phrasesExtraites.length} phrases`)
 

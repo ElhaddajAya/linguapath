@@ -136,13 +136,25 @@ function partiesFixesPresentes(pattern, phraseSimple)
     return true
 }
 
-function nettoyerPattern(pattern, phrase, patternsExistants)
+// Structures très courantes, par langue : une phrase qui commence ainsi va toujours dans ce groupe
+// (le modèle oublie parfois de donner le pattern : "Me gustaría el pescado" → "Général").
+// Même groupe pour toutes les conversations → une MindMap plus lisible.
+const STRUCTURES = {
+    'Espagnol': ['Quiero ...', 'Me gustaría ...', 'Prefiero ...', 'Necesito ...', 'Tengo ...', '¿Dónde está ...?', '¿Cuánto cuesta ...?', '¿Cuánto cuestan ...?', '¿Tiene ...?', '¿Puedo ...?', '¿Qué recomienda ...?', 'Me duele ...'],
+    'Anglais': ["I'd like ...", 'I would like ...', 'I want ...', 'I need ...', 'Can I ...?', 'Could you ...?', 'Where is ...?', 'How much is ...?', 'How much does ...?', 'Do you have ...?', 'Is there ...?', "I'm looking for ..."],
+    'Français': ['Je voudrais ...', "J'aimerais ...", 'Je veux ...', "J'ai besoin de ...", 'Est-ce que ...?', "Est-ce qu'il y a ...?", 'Où est ...?', 'Combien coûte ...?', 'Vous avez ...?', 'Je peux ...?', "Il y a ...?", "J'ai mal à ..."],
+    'Allemand': ['Ich möchte ...', 'Ich hätte gern ...', 'Ich brauche ...', 'Ich suche ...', 'Wo ist ...?', 'Wie viel kostet ...?', 'Haben Sie ...?', 'Kann ich ...?', 'Gibt es ...?', 'Ich fahre nach ...', 'Ich zahle mit ...'],
+}
+
+function nettoyerPattern(pattern, phrase, patternsExistants, langue)
 {
     const p = (pattern || '').trim()
+    patternsExistants = [...(STRUCTURES[langue] || []), ...patternsExistants]
 
     // 1. Un pattern existant dont le début correspond à la phrase → on le réutilise
     //    (plutôt que 4 variantes de "Quiero ..."). On prend le plus général.
-    const phraseSimple = sansPonctuation(phrase)
+    // on ne regarde pas le "Sí, / No, / Oui, / Yes," du début ("Sí, quiero queso" → "quiero queso")
+    const phraseSimple = sansPonctuation(phrase).replace(/^(oui|non|sí|si|no|yes|ja|nein) /, '')
     const existant = patternsExistants
         .filter(e => e && e !== 'Général' && e.includes('...'))
         .filter(e => sansPonctuation(debutFixe(e)).length >= 4)
