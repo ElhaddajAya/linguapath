@@ -15,6 +15,7 @@ import {
   Menu,
   Globe,
   ChevronDown,
+  History,
 } from "lucide-react";
 import Logo from "./Logo";
 
@@ -165,6 +166,12 @@ export default function Navbar() {
                   className='text-sm text-warm-500 hover:text-warm-700 transition-colors'
                 >
                   {t("nav.scenarios")}
+                </Link>
+                <Link
+                  to='/admin/mises-a-jour'
+                  className='text-sm text-warm-500 hover:text-warm-700 transition-colors'
+                >
+                  {t("nav.updates")}
                 </Link>
                 <div className='w-px h-5 bg-warm-200' />
                 <span
@@ -358,6 +365,13 @@ export default function Navbar() {
                 className={navLink}
               >
                 <Clapperboard size={16} /> <span>{t("nav.scenarios")}</span>
+              </Link>
+              <Link
+                to='/admin/mises-a-jour'
+                onClick={close}
+                className={navLink}
+              >
+                <History size={16} /> <span>{t("nav.updates")}</span>
               </Link>
             </>
           )}

@@ -18,6 +18,8 @@ import HistoriqueDetail from "./pages/HistoriqueDetail";
 import LearningLog from "./pages/LearningLog";
 import MindMap from "./pages/MindMap";
 import AdminUsers from "./pages/AdminUsers";
+// Page admin des mises à jour 
+import AdminMisesAJour from "./pages/AdminMisesAJour";
 import AdminScenarios from "./pages/AdminScenarios";
 import VerifyEmail from "./pages/VerifyEmail";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -158,6 +160,17 @@ export default function App() {
               </AdminRoute>
             }
           />
+
+          {/* Mises à jour : historique des imports / exports + boutons de secours (SCRUM-20) */}
+          <Route
+            path='/admin/mises-a-jour'
+            element={
+              <AdminRoute>
+                <AdminMisesAJour />
+              </AdminRoute>
+            }
+          />
+
           <Route
             path='/admin/scenarios'
             element={

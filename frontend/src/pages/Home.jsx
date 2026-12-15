@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { useLangue } from "../contexts/LangueContext";
 // Drapeaux + noms des langues en FR/EN (un seul endroit pour toute l'app, SCRUM-31)
 import { LANGUE_EMOJI, nomLangue } from "../i18n/langues";
-import { Users, Clapperboard, ArrowRight, Plus } from "lucide-react";
+import { Users, Clapperboard, ArrowRight, Plus, History } from "lucide-react";
 
 
 // ── Dashboard Admin ───────────────────────────────────────────
@@ -34,7 +34,7 @@ function AdminHome({ user }) {
         </div>
 
         {/* Cards admin */}
-        <div className='grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6'>
+        <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6'>
           {/* Card Utilisateurs */}
           <div
             onClick={() => navigate("/admin/users")}
@@ -113,6 +113,47 @@ function AdminHome({ user }) {
                 group-hover:gap-3 transition-all'
             >
               {t("home.seeScenarios")}
+              <ArrowRight size={15} />
+            </div>
+          </div>
+
+          {/* Card Mises à jour (SCRUM-20) : historique des imports / exports + boutons de secours */}
+          <div
+            onClick={() => navigate("/admin/mises-a-jour")}
+            className='bg-white rounded-2xl border border-warm-200 shadow-soft
+              p-5 sm:p-8 cursor-pointer hover:border-blue-200 hover:shadow-card
+              transition-all group'
+          >
+            <div className='flex items-start justify-between mb-4 sm:mb-6'>
+              <div
+                className='w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center'
+                style={{
+                  background: "linear-gradient(135deg, #DBEAFE, #BFDBFE)",
+                }}
+              >
+                <History
+                  size={24}
+                  className='text-blue-500'
+                />
+              </div>
+              <span
+                className='text-xs font-semibold px-2.5 py-1 rounded-full
+                  bg-blue-50 text-blue-600 border border-blue-100'
+              >
+                Admin
+              </span>
+            </div>
+            <h2 className='text-base sm:text-lg font-semibold text-warm-900 mb-2'>
+              {t("home.manageUpdates")}
+            </h2>
+            <p className='text-sm text-warm-500 mb-4 sm:mb-6 leading-relaxed'>
+              {t("home.manageUpdatesSub")}
+            </p>
+            <div
+              className='flex items-center gap-2 text-sm font-semibold text-blue-600
+                group-hover:gap-3 transition-all'
+            >
+              {t("home.seeUpdates")}
               <ArrowRight size={15} />
             </div>
           </div>
