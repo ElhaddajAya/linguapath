@@ -43,6 +43,10 @@ const QuizSchema = new mongoose.Schema({
     },
 
     // Version anglaise (SCRUM-31) : vide = on prend data/quizEn.js
+    // Identifiant stable pour les mises à jour par fichiers + désactivation sans suppression
+    cle: { type: String, unique: true, sparse: true },
+    actif: { type: Boolean, default: true },
+
     questionEn: { type: String, default: '' },
     optionsEn: { type: [String], default: undefined },
 

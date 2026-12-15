@@ -54,6 +54,12 @@ const ScenarioSchema = new mongoose.Schema({
     },
 
     // ── Version anglaise (SCRUM-31) : vide = on prend data/traductionsEn.js ──
+    // ── Identifiant stable pour les mises à jour par fichiers (SCRUM-17/18) ──
+    // ex : "espagnol-commander-au-restaurant" — ne change jamais, même si le titre change
+    cle: { type: String, unique: true, sparse: true },
+    // false = désactivé par une mise à jour (caché aux apprenants, mais pas supprimé)
+    actif: { type: Boolean, default: true },
+
     titreEn: { type: String, default: '' },
     descriptionEn: { type: String, default: '' },
 

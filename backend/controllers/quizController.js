@@ -32,7 +32,7 @@ const getQuestions = async (req, res) =>
             // $sample = tirage ALÉATOIRE dans le pool de questions de ce niveau
             // Avec 6 questions disponibles et size:4 → 15 combinaisons différentes par niveau
             const q = await Quiz.aggregate([
-                { $match: { langue, niveau } },   // filtre par langue + niveau
+                { $match: { langue, niveau, actif: { $ne: false } } },   // filtre par langue + niveau (sans les questions désactivées)
                 { $sample: { size: 4 } }          // tire 4 questions au hasard 
                 // (on sait pas combien il y a dans la base -> on peut ajouter plus de questions plus tard pour plus de variété)
             ])

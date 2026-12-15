@@ -21,7 +21,7 @@ const getScenarios = async (req, res) =>
 
         // On récupère tous les scénarios de la langue demandée
         // puis on filtre : niveauMin ≤ niveau utilisateur ≤ niveauMax
-        const scenarios = await Scenario.find({ langue })
+        const scenarios = await Scenario.find({ langue, actif: { $ne: false } }) // pas les scénarios désactivés par une mise à jour
 
         const filtres = scenarios.filter(s =>
         {

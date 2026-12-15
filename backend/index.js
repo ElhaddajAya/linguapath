@@ -26,3 +26,15 @@ app.listen(PORT, '0.0.0.0', () =>
   // comme ça le premier apprenant n'attend pas ~50 s
   prechargerModele()
 })
+
+// Mises à jour par fichiers (SCRUM-18) : seulement sur le serveur de classe (mode local),
+// ou si MAJ_ACTIF=true dans le .env. On démarre quand la base est connectée.
+const majActive = process.env.MAJ_ACTIF ? process.env.MAJ_ACTIF === 'true' : process.env.AI_PROVIDER === 'local'
+if (majActive)
+{
+  const mongoose = require('mongoose')
+  const { demarrerMisesAJour } = require('./services/miseAJour')
+  const demarrer = () => demarrerMisesAJour().catch(err => console.error('[mise à jour] démarrage impossible :', err.message))
+  if (mongoose.connection.readyState === 1) demarrer()   // déjà connectée
+  else mongoose.connection.once('open', demarrer)
+}
