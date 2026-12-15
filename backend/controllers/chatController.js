@@ -95,23 +95,27 @@ const reglesSaisie = {
 const EXEMPLES_CORRECTION = {
     'Anglais': `"I want a coffee, please." → {"erreurs":[]}
 "yeah it's about a 7 tho" → {"erreurs":[]}
-"i have a quesition. She go home." → {"erreurs":[{"faux":"i","correct":"I","type":"majuscule"},{"faux":"quesition","correct":"question","type":"orthographe"},{"faux":"She go","correct":"She goes","type":"verbe"}]}`,
+"i have a quesition. She go home." → {"erreurs":[{"faux":"i","correct":"I","type":"majuscule"},{"faux":"quesition","correct":"question","type":"orthographe"},{"faux":"She go","correct":"She goes","type":"verbe"}]}
+"I am good in math. It was nice day." → {"erreurs":[{"faux":"good in","correct":"good at","type":"preposition"},{"faux":"was nice day","correct":"was a nice day","type":"mot"}]}`,
 
     'Espagnol': `"Quiero una paella, por favor." → {"erreurs":[]}
 "Si, me gusta." → {"erreurs":[{"faux":"Si","correct":"Sí","type":"accent"}]}
 "Sí, quiere un té. Es para mí." → {"erreurs":[{"faux":"quiere","correct":"quiero","type":"verbe"}]}
-"Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","type":"verbe"},{"faux":"mazanas","correct":"manzanas","type":"orthographe"},{"faux":"Tambien","correct":"También","type":"accent"}]}`,
+"Yo quieres un kilo de mazanas. Tambien uvas." → {"erreurs":[{"faux":"quieres","correct":"quiero","type":"verbe"},{"faux":"mazanas","correct":"manzanas","type":"orthographe"},{"faux":"Tambien","correct":"También","type":"accent"}]}
+"Gracias para la ayuda. Es casa muy grande." → {"erreurs":[{"faux":"Gracias para","correct":"Gracias por","type":"preposition"},{"faux":"Es casa","correct":"Es una casa","type":"mot"}]}`,
 
     'Français': `"Je voudrais un café, s'il vous plaît." → {"erreurs":[]}
 "On peut payer par carte ? Il est quelle heure ?" → {"erreurs":[]}
 "Je prendrais une soupe. Vous habitez où ?" → {"erreurs":[]}
 "Est-ce qu'il y a un parking ?" → {"erreurs":[]}
 "Ils mange au restaurant. C'est tres bon." → {"erreurs":[{"faux":"Ils mange","correct":"Ils mangent","type":"verbe"},{"faux":"tres","correct":"très","type":"accent"}]}
-"J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","type":"accent"},{"faux":"deux jour","correct":"deux jours","type":"accord"}]}`,
+"J'ai mal a la tête depuis deux jour." → {"erreurs":[{"faux":"a la tête","correct":"à la tête","type":"accent"},{"faux":"deux jour","correct":"deux jours","type":"accord"}]}
+"Je pense de toi. Je vais en Paris." → {"erreurs":[{"faux":"pense de","correct":"pense à","type":"preposition"},{"faux":"en Paris","correct":"à Paris","type":"preposition"}]}`,
 
     'Allemand': `"Ich möchte einen Kaffee, bitte." → {"erreurs":[]}
 "Ich habe einen hund. Das ist fur mich." → {"erreurs":[{"faux":"hund","correct":"Hund","type":"majuscule"},{"faux":"fur","correct":"für","type":"accent"}]}
-"Ich gehen nach Hause." → {"erreurs":[{"faux":"Ich gehen","correct":"Ich gehe","type":"verbe"}]}`,
+"Ich gehen nach Hause." → {"erreurs":[{"faux":"Ich gehen","correct":"Ich gehe","type":"verbe"}]}
+"Ich fahre zu Berlin. Das ist gute Idee." → {"erreurs":[{"faux":"zu Berlin","correct":"nach Berlin","type":"preposition"},{"faux":"ist gute Idee","correct":"ist eine gute Idee","type":"mot"}]}`,
 }
 
 // ── Fautes très fréquentes, vérifiées directement dans le code ──
@@ -173,6 +177,13 @@ function chercherFautesFrequentes(message, langue)
             const correct = mot[0] === mot[0].toUpperCase() ? bon[0].toUpperCase() + bon.slice(1) : bon
             trouvees.push({ faux: mot, correct, explication: 'apostrophe manquante' })
         }
+    }
+
+    // Espagnol : "gracias para" → "gracias por" (on remercie toujours avec "por")
+    const graciasPara = message.match(/(gracias)\s+(para)(?!\p{L})/iu)
+    if (langue === 'Espagnol' && graciasPara)
+    {
+        trouvees.push({ faux: `${graciasPara[1]} ${graciasPara[2]}`, correct: `${graciasPara[1]} por`, explication: 'préposition (on dit « gracias por »)' })
     }
 
     // Espagnol : "si" au début pour dire "oui" ("Si", "Si, quiero...") → "Sí"
@@ -240,6 +251,7 @@ const LIBELLES_TYPE = {
     temps: 'temps du verbe',
     accord: 'accord (genre / nombre)',
     mot: 'mot manquant ou en trop',
+    preposition: 'préposition',
     ordre: 'ordre des mots',
 }
 
@@ -255,7 +267,7 @@ const SCHEMA_CORRECTION = {
                     faux: { type: 'string' },
                     correct: { type: 'string' },
                     // le modèle choisit le type dans cette liste ; c'est le code qui écrit l'explication en français
-                    type: { type: 'string', enum: ['orthographe', 'accent', 'majuscule', 'verbe', 'temps', 'accord', 'mot', 'ordre', 'style'] },
+                    type: { type: 'string', enum: ['orthographe', 'accent', 'majuscule', 'verbe', 'temps', 'accord', 'mot', 'preposition', 'ordre', 'style'] },
                 },
                 required: ['faux', 'correct', 'type'],
             },
@@ -450,7 +462,7 @@ If the message has no real mistake, return an empty list.
 Examples:
 ${exemples}
 For each mistake: "faux" = the wrong words exactly as the learner wrote them, "correct" = the fixed words,
-"type" = the kind of mistake: orthographe, accent, majuscule, verbe (wrong form or person), temps (wrong tense), accord (gender or number), mot (missing or extra word), ordre (word order), style (not a real mistake).
+"type" = the kind of mistake: orthographe, accent, majuscule, verbe (wrong form or person), temps (wrong tense), accord (gender or number), mot (missing or extra word, ex: a missing article), preposition (wrong preposition, ex: para/por, in/at, à/en), ordre (word order), style (not a real mistake).
 ${estLangueNonLatine ? `The learner may write in romanization (Latin letters). Never convert it to the native script. Only fix real sound or grammar mistakes.\n${reglesSaisie[scenario.langue] || ''}` : ''}
 Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","type":"..."}]}`
 
