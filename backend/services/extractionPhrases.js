@@ -126,7 +126,7 @@ function nettoyerPattern(pattern, phrase, patternsExistants)
     const p = (pattern || '').trim()
 
     // 1. Un pattern existant dont le début correspond à la phrase → on le réutilise
-    //    (plutôt que 4 variantes de "Quiero ..."). On prend le plus précis (le plus long).
+    //    (plutôt que 4 variantes de "Quiero ..."). On prend le plus général.
     const phraseSimple = sansPonctuation(phrase)
     const existant = patternsExistants
         .filter(e => e && e !== 'Général' && e.includes('...'))
@@ -135,7 +135,8 @@ function nettoyerPattern(pattern, phrase, patternsExistants)
         // TOUTES les parties fixes doivent être dans la phrase, dans l'ordre :
         // "Quiero ... con tarjeta." ne va pas à "Quiero un café con azúcar"
         .filter(e => partiesFixesPresentes(e, phraseSimple))
-        .sort((a, b) => sansPonctuation(b.replace(/\.\.\./g, ' ')).length - sansPonctuation(a.replace(/\.\.\./g, ' ')).length)[0]
+        // le plus GÉNÉRAL d'abord ("Quiero ..." plutôt que "Quiero algunas ...") : moins de petits groupes dans la MindMap
+        .sort((a, b) => sansPonctuation(a.replace(/\.\.\./g, ' ')).length - sansPonctuation(b.replace(/\.\.\./g, ' ')).length)[0]
     if (existant) return existant
 
     // 2. Sans partie variable "..." (ou = la phrase recopiée) → ce n'est pas un pattern
