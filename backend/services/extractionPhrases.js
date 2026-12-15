@@ -108,6 +108,19 @@ function preparerCandidates(messages, langue, maximum = 10)
 const debutFixe = (pattern) => (pattern || '').split('...')[0].trim().toLowerCase()
 const sansPonctuation = (t) => (t || '').toLowerCase().replace(/[^\p{L}\s]/gu, ' ').replace(/\s+/g, ' ').trim()
 
+// Les morceaux fixes d'un pattern ("Quiero", "con tarjeta") se trouvent-ils dans la phrase, dans l'ordre ?
+function partiesFixesPresentes(pattern, phraseSimple)
+{
+    let position = 0
+    for (const partie of pattern.split('...').map(sansPonctuation).filter(Boolean))
+    {
+        const trouve = (' ' + phraseSimple + ' ').indexOf(' ' + partie + ' ', position)
+        if (trouve === -1) return false
+        position = trouve + partie.length
+    }
+    return true
+}
+
 function nettoyerPattern(pattern, phrase, patternsExistants)
 {
     const p = (pattern || '').trim()
@@ -119,7 +132,10 @@ function nettoyerPattern(pattern, phrase, patternsExistants)
         .filter(e => e && e !== 'Général' && e.includes('...'))
         .filter(e => sansPonctuation(debutFixe(e)).length >= 4)
         .filter(e => (phraseSimple + ' ').startsWith(sansPonctuation(debutFixe(e)) + ' '))
-        .sort((a, b) => debutFixe(b).length - debutFixe(a).length)[0]
+        // TOUTES les parties fixes doivent être dans la phrase, dans l'ordre :
+        // "Quiero ... con tarjeta." ne va pas à "Quiero un café con azúcar"
+        .filter(e => partiesFixesPresentes(e, phraseSimple))
+        .sort((a, b) => sansPonctuation(b.replace(/\.\.\./g, ' ')).length - sansPonctuation(a.replace(/\.\.\./g, ' ')).length)[0]
     if (existant) return existant
 
     // 2. Sans partie variable "..." (ou = la phrase recopiée) → ce n'est pas un pattern
@@ -128,8 +144,7 @@ function nettoyerPattern(pattern, phrase, patternsExistants)
     if (!debutFixe(p) && !p.replace(/\.\.\./g, '').trim()) return 'Général'
 
     // 3. La partie fixe doit vraiment se trouver dans la phrase ("Il fait ..." pour une phrase sur le métro → non)
-    const fixe = sansPonctuation(p.split('...')[0]) || sansPonctuation(p.split('...').at(-1))
-    if (fixe && !(' ' + phraseSimple + ' ').includes(' ' + fixe + ' ')) return 'Général'
+    if (!partiesFixesPresentes(p, phraseSimple)) return 'Général'
 
     return p
 }
