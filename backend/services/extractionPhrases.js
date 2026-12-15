@@ -53,6 +53,13 @@ function motsUtiles(phrase)
     return (sansOuiNon.match(/\p{L}+/gu) || []).filter(m => m.length > 2).length
 }
 
+// Dernière phrase d'une réplique (souvent la question à laquelle l'apprenant répond), 80 caractères max
+function derniereQuestionOuPhrase(texte)
+{
+    const phrases = decouperPhrases((texte || '').trim())
+    return (phrases[phrases.length - 1] || '').slice(0, 80)
+}
+
 // Questions sur la langue elle-même ("¿Cómo se dice...?") : utiles dans le chat, pas à apprendre par cœur
 const QUESTION_SUR_LA_LANGUE = /c[oó]mo se dice|how do you say|what does .+ mean|comment (on )?dit|que veut dire|wie sagt man|was bedeutet/i
 
@@ -60,6 +67,7 @@ const QUESTION_SUR_LA_LANGUE = /c[oó]mo se dice|how do you say|what does .+ mea
 function preparerCandidates(messages, langue, maximum = 10)
 {
     const candidates = []
+    const contextes = []   // la réplique du personnage juste avant chaque phrase (pour bien traduire)
     const dejaVues = new Set()
 
     messages.forEach((m, i) =>
@@ -71,6 +79,10 @@ function preparerCandidates(messages, langue, maximum = 10)
         const suivant = messages[i + 1]
         const corrections = suivant?.role === 'assistant' ? lireCorrections(suivant.contenu) : []
         const texte = appliquerCorrections(m.contenu, corrections)
+
+        // ce que le personnage venait de dire (sans les lignes 💡), pour donner le contexte au modèle
+        const precedent = messages[i - 1]?.role === 'assistant' ? messages[i - 1].contenu : ''
+        const avant = derniereQuestionOuPhrase(precedent.split('\n').filter(l => !l.trim().startsWith('💡')).join(' '))
 
         for (let phrase of decouperPhrases(texte))
         {
@@ -93,14 +105,17 @@ function preparerCandidates(messages, langue, maximum = 10)
             const proche = candidates.findIndex(c => ressemblance(c, phrase) >= 0.8)
             if (proche >= 0)
             {
-                if (phrase.length > candidates[proche].length) candidates[proche] = phrase
+                if (phrase.length > candidates[proche].length) { candidates[proche] = phrase; contextes[proche] = avant }
                 continue
             }
             candidates.push(phrase)
+            contextes.push(avant)
         }
     })
 
-    return candidates.slice(0, maximum)
+    const resultat = candidates.slice(0, maximum)
+    resultat.contextes = contextes.slice(0, maximum)
+    return resultat
 }
 
 // ── 3. Nettoyage du pattern donné par le modèle ──

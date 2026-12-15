@@ -71,11 +71,14 @@ const extrairePhrasesApprises = async (req, res) =>
 Choose the ${Math.min(5, candidates.length)} most useful sentences for real life (skip simple greetings and thanks). For each one, give:
 - "numero": its number in the list
 - "phrase": the sentence in ${langueEN}. If it still has a mistake (spelling, accent, verb, gender, missing word), write the CORRECT version. Keep the same meaning. If it is correct, copy it.
-- "traduction": a natural translation into ${nomCible}, with the same person ("I" stays "I").
+- "traduction": a natural translation into ${nomCible}, with the same person ("I" stays "I"). Translate the MEANING in this situation, not word by word: the line in brackets is what the other person said just before.
 - "pattern": the reusable frame, in ${langueEN}: the fixed beginning + "..." for the part that changes, 2 to 4 words. Examples: "Quiero ...", "I'd like ...", "Je voudrais ...", "Ich möchte ...", "¿Dónde está ...?", "Is there ...?". No frame → "Général".
 ${patternsConnus.length ? `Patterns already used (reuse one EXACTLY if it fits): ${patternsConnus.slice(0, 15).map(p => `"${p}"`).join(', ')}\n` : ''}Reply only in JSON.`
 
-        const messageUser = candidates.map((c, i) => `${i + 1}. ${c}`).join('\n')
+        // chaque phrase avec, entre crochets, ce que le personnage venait de dire
+        // ex : "1. Siento mucho dolor de estómago.  [after: ¿Qué te pasa hoy?]"
+        const messageUser = candidates.map((c, i) =>
+            `${i + 1}. ${c}${candidates.contextes?.[i] ? `  [after: ${candidates.contextes[i]}]` : ''}`).join('\n')
 
         let phrasesExtraites = []
         try
