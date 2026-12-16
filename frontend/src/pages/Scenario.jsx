@@ -142,7 +142,8 @@ export default function Scenarios() {
                     className='text-xs font-medium text-warm-400
                                    bg-warm-100 px-3 py-1 rounded-full'
                   >
-                    {scenario.theme}
+                    {/* themeEn : thème en anglais, sinon le français */}
+                    {texteSelonLangue(scenario.theme, scenario.themeEn, langueInterface)}
                   </span>
                 </div>
 

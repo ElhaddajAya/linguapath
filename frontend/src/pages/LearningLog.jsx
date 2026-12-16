@@ -16,7 +16,7 @@ import {
 import api from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
 // Drapeaux + noms des langues en FR/EN (un seul endroit pour toute l'app, SCRUM-31)
-import { LANGUE_EMOJI, nomLangue } from "../i18n/langues";
+import { LANGUE_EMOJI, nomLangue, texteSelonLangue } from "../i18n/langues";
 
 // ── Constantes ──────────────────────────────────────────────
 
@@ -25,7 +25,7 @@ const NIVEAUX = ["A1", "A2", "B1", "B2", "C1", "C2"];
 
 // ── Carte d'une phrase ───────────────────────────────────────
 // t() passé en prop car ce composant est défini hors du composant principal
-function PhraseCard({ entry, onDelete, t }) {
+function PhraseCard({ entry, onDelete, t, langueInterface }) {
   return (
     <div className='bg-white rounded-2xl border border-warm-200 shadow-soft p-5 flex flex-col gap-3 hover:border-orange-200 transition-colors'>
       {/* Badge langue + thème */}
@@ -33,7 +33,7 @@ function PhraseCard({ entry, onDelete, t }) {
         <div className='flex items-center gap-2'>
           <span className='text-lg'>{LANGUE_EMOJI[entry.langue] || "🌍"}</span>
           <span className='text-xs px-2.5 py-1 rounded-full bg-orange-50 text-orange-600 border border-orange-100 font-medium'>
-            {entry.theme}
+            {texteSelonLangue(entry.theme, entry.themeEn, langueInterface)}
           </span>
         </div>
         <span className='text-xs px-2 py-0.5 rounded-full bg-warm-100 text-warm-500 font-medium'>
@@ -402,6 +402,7 @@ export default function LearningLog() {
                 entry={entry}
                 onDelete={supprimerPhrase}
                 t={t}
+                langueInterface={langueInterface}
               />
             ))}
           </div>
