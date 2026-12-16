@@ -1,213 +1,135 @@
-# Format des fichiers de mise à jour (SCRUM-17)
+# Les mises à jour par fichiers (SCRUM-17, 18, 19)
 
-Ce document décrit le fichier que **nous** préparons (avec internet) pour mettre à jour le contenu
-des serveurs de classe (sans internet). L'admin de la classe branche simplement la clé USB :
-le serveur fait tout le reste tout seul (SCRUM-18 et SCRUM-19).
+## Le but
 
-## 1. En résumé
+Ajouter ou corriger des scénarios et des questions de quiz **sur un serveur sans internet**.
+On prépare un fichier `.zip`, on le met sur une clé USB, puis on le copie dans le dossier
+`maj/arrivee` du serveur. Le serveur fait le reste tout seul.
 
-- Un fichier **`.zip`** par mise à jour.
-- Dedans : un **`manifest.json`** (la « carte d'identité » du fichier) et un dossier **`data/`** avec le contenu en JSON.
-- Chaque élément (scénario, question de quiz) a un **identifiant stable** (`cle`) : il est **mis à jour** s'il existe déjà, **ajouté** sinon. Jamais de doublon.
-- Le serveur **vérifie tout avant de toucher à la base** : si une seule vérification échoue, rien n'est appliqué.
-
-## 2. Nom du fichier
+## 1. Le fichier `.zip` (le « colis »)
 
 ```
-linguatalk-maj_<type>_<version>_<AAAAMMJJ>.zip
-```
-
-Exemple : `linguatalk-maj_contenu_1.2.0_20261218.zip`
-
-Le serveur ignore les autres fichiers de la clé USB (photos, documents…) : seuls les fichiers qui
-commencent par `linguatalk-maj_` et finissent par `.zip` sont pris.
-
-## 3. Contenu du `.zip`
-
-```
-linguatalk-maj_contenu_1.2.0_20261218.zip
-├── manifest.json
+maj_1.0.0.zip
+├── manifest.json        ← l'étiquette
 └── data/
-    ├── scenarios.json
-    └── quiz.json
+    ├── scenarios.json   ← les scénarios à ajouter ou modifier (facultatif)
+    └── quiz.json        ← les questions à ajouter ou modifier (facultatif)
 ```
 
-| Type (`type`) | Fichiers dans `data/` | Sprint |
-|---|---|---|
-| `contenu` | `scenarios.json` et/ou `quiz.json` | 12 |
-| `apprentissages` | `apprentissages.json` (phrases partagées entre serveurs, sans données personnelles) | 13 |
-
-Un fichier de type `contenu` peut contenir seulement les scénarios, seulement les quiz, ou les deux.
-
-## 4. Le `manifest.json`
+### L'étiquette : `manifest.json`
 
 ```json
 {
-  "format": 1,
-  "type": "contenu",
-  "version": "1.2.0",
+  "version": "1.0.0",
   "date": "2026-12-18T10:00:00Z",
-  "auteur": "Équipe LinguaTalk",
-  "description": "2 nouveaux scénarios en allemand, 10 questions de quiz corrigées",
-  "fichiers": [
-    { "chemin": "data/scenarios.json", "sha256": "9f2c…e41a", "elements": 2 },
-    { "chemin": "data/quiz.json",      "sha256": "51b0…07cd", "elements": 10 }
-  ],
+  "description": "Nouveau scénario allemand : à la boulangerie",
   "signature": "c7d4…9a2f"
 }
 ```
 
-| Champ | Rôle |
-|---|---|
-| `format` | Version de CE format. Aujourd'hui `1`. Un serveur refuse un format qu'il ne connaît pas. |
-| `type` | `contenu` ou `apprentissages`. |
-| `version` | Numéro de la mise à jour (`majeur.mineur.correctif`). Doit être **plus grand** que la dernière version appliquée pour ce type. |
-| `date` | Date de création du fichier (ISO 8601). |
-| `auteur`, `description` | Pour l'historique de la page admin. |
-| `fichiers` | La liste des fichiers de `data/`, avec leur **empreinte SHA-256** et le nombre d'éléments. |
-| `signature` | Empreinte HMAC-SHA256 du manifest (sans ce champ), calculée avec une clé secrète connue seulement de nous et des serveurs (`MAJ_SECRET` dans le `.env`). Elle prouve que le fichier vient bien de nous. |
+- **version** : le numéro de la mise à jour. Il doit être plus grand que la dernière installée.
+- **signature** : un code qui prouve que le fichier vient de nous (voir le point 3).
 
-**Pourquoi 2 vérifications ?**
-- L'empreinte SHA-256 de chaque fichier détecte un fichier **abîmé** (clé USB mal retirée, copie incomplète).
-- La signature détecte un fichier **qui ne vient pas de nous** (quelqu'un qui fabrique un `.zip` à la main).
+### Le contenu : `data/scenarios.json` et `data/quiz.json`
 
-## 5. Le contenu de `data/`
-
-### `scenarios.json`
-
-Une liste de scénarios, avec les **mêmes champs que la base** (modèle `Scenario`), plus la `cle` :
+Une liste d'éléments, avec les **mêmes champs que dans la base**, plus une **`cle`** :
 
 ```json
 [
   {
-    "cle": "allemand-beim-baecker",
+    "cle": "allemand-a-la-boulangerie",
     "titre": "À la boulangerie",
-    "titreEn": "At the bakery",
     "langue": "Allemand",
     "theme": "Restauration",
-    "description": "Achète du pain et des viennoiseries dans une boulangerie de Munich.",
-    "descriptionEn": "Buy bread and pastries in a Munich bakery.",
+    "description": "Achète du pain dans une boulangerie de Munich.",
+    "systemPrompt": "…",
     "niveauMin": "A1",
-    "niveauMax": "B1",
-    "emoji": "🥐",
-    "systemPrompt": "…prompt de la version en ligne…",
-    "promptLocal": "You are a baker in Munich. …",
-    "etapes": ["Greet the customer and ask what they want.", "…"],
-    "horsLigne": true
+    "niveauMax": "B1"
   }
 ]
 ```
 
-Obligatoires : `cle`, `titre`, `langue`, `theme`, `description`, `systemPrompt`.
-Pour **désactiver** un scénario sans le supprimer : envoyer sa `cle` avec `"actif": false`.
+**Champs obligatoires**
+- Scénario : `cle`, `titre`, `langue`, `theme`, `description`, `systemPrompt`.
+- Question : `cle`, `langue`, `niveau`, `question`, `options`, `reponseCorrecte`.
 
-### `quiz.json`
+## 2. La `cle` : le nom fixe de chaque élément
 
-```json
-[
-  {
-    "cle": "espagnol-a1-por-favor",
-    "langue": "Espagnol",
-    "niveau": "A1",
-    "question": "Que signifie \"por favor\" ?",
-    "options": ["Merci", "Pardon", "S'il vous plaît", "De rien"],
-    "reponseCorrecte": 2,
-    "questionEn": "What does \"por favor\" mean?",
-    "optionsEn": ["Thank you", "Sorry", "Please", "You're welcome"]
-  }
-]
-```
+C'est grâce à elle que le serveur sait quoi faire :
+- un élément avec cette `cle` existe déjà dans la base → il est **modifié** ;
+- il n'existe pas → il est **ajouté** ;
+- l'élément contient `"actif": false` → il est **caché** aux apprenants, mais pas supprimé.
 
-Obligatoires : `cle`, `langue`, `niveau`, `question`, `options` (au moins 2), `reponseCorrecte`
-(un numéro qui existe dans `options`). Si `optionsEn` est donné, il a le même nombre d'éléments que `options`.
+Exemple de `cle` : `espagnol-commander-au-restaurant` (en minuscules, sans accents, avec des tirets).
+Les scénarios et quiz déjà dans la base reçoivent leur `cle` avec `scripts/ajouterCles.js` (une seule fois).
 
-### La `cle` (identifiant stable)
+## 3. La signature
 
-- En minuscules, sans accents, avec des tirets : `langue-sujet` (ex. `espagnol-commander-au-restaurant`).
-- Elle ne change **jamais**, même si le titre change : c'est elle qui permet de retrouver l'élément.
-- Les scénarios et quiz déjà dans la base recevront une `cle` calculée à partir de la langue et du titre
-  (ou de la question), avec un petit script lancé une fois (SCRUM-18).
+Nous et les serveurs connaissons un même **mot de passe secret** (`MAJ_SECRET` dans le `.env`).
+Il n'est jamais sur la clé USB.
 
-## 6. Ce que fait le serveur (SCRUM-18 et SCRUM-19)
+- Quand on fabrique le fichier, le programme mélange ce mot de passe avec la version et le contenu.
+  Ça donne un code : la signature.
+- Le serveur refait le même calcul avec son mot de passe. Même code → le fichier vient de nous et
+  n'a pas été modifié. Code différent → fichier rejeté.
 
-```
-Clé USB branchée / fichier déposé dans « arrivee »
-        │
-        ▼
-1. Détecter    un fichier linguatalk-maj_*.zip (chokidar)
-2. Copier      dans le dossier « en-cours » (on ne travaille jamais sur la clé USB)
-3. Vérifier    toutes les règles du point 7 → une seule erreur = REJETÉ
-4. Sauvegarder les collections concernées (copie JSON dans « sauvegardes »)
-5. Appliquer   chaque élément : mis à jour s'il existe (même cle), ajouté sinon
-6. En cas d'erreur pendant l'application → remettre la sauvegarde (retour en arrière)
-7. Ranger      le .zip dans « traites » ou « rejetes », écrire le log et l'historique
-```
+Ça empêche quelqu'un de brancher une clé avec de faux scénarios ou de fausses réponses de quiz.
 
-Dossiers sur le serveur (réglables dans le `.env`, `MAJ_DOSSIER`) :
+## 4. Ce que fait le serveur
+
+Toutes les 30 secondes, il regarde le dossier `maj/arrivee`. S'il trouve un `.zip` :
+
+1. **Vérifier** :
+   - le `.zip` s'ouvre ;
+   - `manifest.json` existe ;
+   - la signature est bonne ;
+   - la version est nouvelle ;
+   - le contenu est du JSON ;
+   - chaque élément a ses champs obligatoires.
+
+   Une seule erreur → le fichier va dans **`rejetes`**, la base ne bouge pas.
+2. **Sauvegarder** : une copie des scénarios et des quiz dans `maj/sauvegardes`.
+3. **Appliquer** : chaque élément est ajouté, modifié ou caché (grâce à sa `cle`).
+   Si une erreur arrive au milieu → la sauvegarde est remise, la base redevient comme avant.
+4. **Ranger** le fichier dans **`traites`** (ou `rejetes`) et l'écrire dans l'**historique**.
 
 ```
-~/linguatalk-maj/
-├── arrivee/       ← la « boîte aux lettres » : fichiers déposés à la main (en plus de la clé USB)
-├── en-cours/      ← le fichier qu'on est en train de vérifier et d'appliquer (un seul à la fois)
-├── traites/       ← appliqués avec succès
-├── rejetes/       ← refusés (avec la raison dans l'historique)
-└── sauvegardes/   ← copie de la base avant chaque import
+~/linguapath/maj/
+├── arrivee/      ← on dépose les fichiers ici
+├── traites/      ← installés
+├── rejetes/      ← refusés
+└── sauvegardes/  ← copie de la base avant chaque mise à jour
 ```
 
-**Pourquoi `arrivee` ET `en-cours` ?** Dès qu'un fichier est pris en charge, on le **déplace** de
-`arrivee` vers `en-cours`. Ça évite 3 problèmes :
-- le même fichier n'est pas traité **deux fois** (le serveur surveille `arrivee` : s'il y restait, il le reverrait) ;
-- on ne lit pas un fichier **en train d'être copié** (on attend que la copie soit finie, puis on le déplace) ;
-- si le serveur **s'arrête pendant un import** (coupure de courant), au redémarrage on voit tout de suite
-  quel fichier n'est pas allé au bout : celui qui est resté dans `en-cours`. On remet alors la sauvegarde
-  et on le range dans `rejetes`.
+## 5. L'historique (pour la page admin)
 
-Les fichiers de la clé USB sont d'abord **copiés** dans `en-cours` (on ne modifie jamais la clé).
-
-## 7. Les vérifications et les raisons de rejet
-
-| Ordre | Vérification | Code si ça échoue |
-|---|---|---|
-| 1 | Le `.zip` s'ouvre | `ZIP_ILLISIBLE` |
-| 2 | `manifest.json` existe et est du JSON valide | `MANIFEST_ABSENT` / `MANIFEST_INVALIDE` |
-| 3 | `format` est connu (1) | `FORMAT_INCONNU` |
-| 4 | La signature est bonne | `SIGNATURE_INVALIDE` |
-| 5 | `type` est connu | `TYPE_INCONNU` |
-| 6 | `version` est plus grande que la dernière appliquée pour ce type | `VERSION_DEJA_APPLIQUEE` |
-| 7 | Chaque fichier de la liste existe et a la bonne empreinte SHA-256 | `FICHIER_MANQUANT` / `FICHIER_ABIME` |
-| 8 | Chaque fichier est du JSON valide, avec le bon nombre d'éléments | `JSON_INVALIDE` |
-| 9 | Chaque élément a ses champs obligatoires et des valeurs correctes | `ELEMENT_INVALIDE` (+ la `cle` fautive) |
-| 10 | Assez d'espace disque pour la sauvegarde | `ESPACE_INSUFFISANT` |
-
-## 8. Logs et historique (pour la page admin, SCRUM-20)
-
-Chaque import est enregistré dans la collection **`imports`** :
+Chaque fichier traité donne une ligne dans la collection `imports` :
 
 ```json
 {
-  "fichier": "linguatalk-maj_contenu_1.2.0_20261218.zip",
-  "type": "contenu",
-  "version": "1.2.0",
+  "fichier": "maj_1.0.0.zip",
+  "version": "1.0.0",
+  "description": "Nouveau scénario allemand",
   "statut": "applique",
-  "code": null,
-  "message": "2 scénarios (1 ajouté, 1 mis à jour), 10 questions (10 mises à jour)",
-  "source": "usb",
-  "debut": "2026-12-18T11:02:10Z",
-  "fin": "2026-12-18T11:02:14Z"
+  "message": "scenarios.json : 1 ajouté(s), 0 modifié(s), 0 caché(s)",
+  "createdAt": "2026-12-18T11:02:14Z"
 }
 ```
 
-- `statut` : `applique`, `rejete` ou `annule` (erreur pendant l'application, sauvegarde remise).
-- `source` : `usb`, `dossier` ou `admin` (bouton d'import de secours).
-- Route pour la page admin : `GET /api/admin/imports` (les plus récents d'abord).
-- En plus, une ligne par étape dans `logs/imports.log` (fichier texte, pour nous).
+- `statut` : `applique` (installé), `rejete` (refusé à la vérification) ou `annule` (erreur pendant l'installation, base remise comme avant).
+- `GET /api/admin/imports` : l'historique, du plus récent au plus ancien.
+- `POST /api/admin/imports/scanner` : bouton « vérifier maintenant », sans attendre les 30 secondes.
 
-## 9. Préparer un fichier (de notre côté)
-
-Un script fera tout à partir d'un dossier `data/` :
+## 6. Fabriquer un fichier (de notre côté)
 
 ```bash
-node scripts/creerMiseAJour.js --type contenu --version 1.2.0 --description "…" --dossier ./ma-maj
+node scripts/exporterContenu.js ./ma-maj                     # le contenu actuel → ./ma-maj/data/
+# … on modifie ./ma-maj/data/scenarios.json ou quiz.json …
+node scripts/creerMiseAJour.js 1.0.0 "Description" ./ma-maj  # → maj_1.0.0.zip
 ```
 
-Il calcule les empreintes, écrit le manifest, le signe avec `MAJ_SECRET` et produit le `.zip` bien nommé.
+## Perspectives (pour le rapport)
+
+- Lire la clé USB automatiquement, sans copier le fichier à la main.
+- Une signature à clé publique : les serveurs pourraient vérifier sans pouvoir signer eux-mêmes.
+- Envoyer les fichiers par satellite (FLUTE/UDP) au lieu d'une clé USB.

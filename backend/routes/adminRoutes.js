@@ -40,7 +40,7 @@ router.get('/imports', async (req, res) =>
 {
   try
   {
-    const imports = await Import.find().sort({ createdAt: -1 }).limit(100).select('-empreinte -__v')
+    const imports = await Import.find().sort({ createdAt: -1 }).limit(100)
     res.json({ imports })
   } catch (err)
   {
@@ -51,9 +51,9 @@ router.post('/imports/scanner', async (req, res) =>
 {
   try
   {
-    const { scannerArrivee } = require('../services/miseAJour')
-    const nombre = await scannerArrivee()
-    res.json({ message: `${nombre} fichier(s) trouvé(s) dans le dossier d'arrivée`, nombre })
+    const { verifierDossier } = require('../services/miseAJour')
+    const nombre = await verifierDossier()
+    res.json({ message: `${nombre} fichier(s) traité(s)`, nombre })
   } catch (err)
   {
     res.status(500).json({ message: `Lecture du dossier impossible : ${err.message}` })

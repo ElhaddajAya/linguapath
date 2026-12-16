@@ -34,7 +34,6 @@ if (majActive)
 {
   const mongoose = require('mongoose')
   const { demarrerMisesAJour } = require('./services/miseAJour')
-  const demarrer = () => demarrerMisesAJour().catch(err => console.error('[mise à jour] démarrage impossible :', err.message))
-  if (mongoose.connection.readyState === 1) demarrer()   // déjà connectée
-  else mongoose.connection.once('open', demarrer)
+  if (mongoose.connection.readyState === 1) demarrerMisesAJour()   // déjà connectée
+  else mongoose.connection.once('open', demarrerMisesAJour)
 }

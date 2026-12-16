@@ -67,48 +67,25 @@ Les traductions anglaises (SCRUM-31) sont dans `backend/data/` : un `git pull` +
 
 ## Mises à jour par fichiers (SCRUM-18 / 19)
 
-Le format est décrit dans `docs/FORMAT_MISE_A_JOUR.md`. Sur la station :
+Tout est expliqué dans `docs/FORMAT_MISE_A_JOUR.md`. Sur la station :
 
-**Réglages dans `backend/.env`**
-- `MAJ_SECRET=...` : la clé secrète qui vérifie la signature des fichiers. Une longue suite de caractères,
-  **la même** que celle utilisée pour fabriquer les fichiers. À générer une fois : `openssl rand -hex 32`.
-- `MAJ_USB=/media` : où apparaissent les clés USB (vide = seulement le dossier `maj/arrivee`).
-- `MAJ_DOSSIER` (facultatif) : par défaut `~/linguapath/maj`.
-- La surveillance démarre toute seule en mode local (`AI_PROVIDER=local`). `MAJ_ACTIF=false` pour la couper.
-
-**Une seule fois** (dépendances `chokidar` et `adm-zip`, puis les `cle` des scénarios et quiz déjà en base) :
+**1. Une seule fois** : le mot de passe secret, puis les dépendances, puis une `cle` pour le contenu déjà en base.
 ```bash
 cd ~/linguapath/backend
+echo "MAJ_SECRET=$(openssl rand -hex 32)" >> .env      # garder cette valeur : elle sert aussi à fabriquer les fichiers
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app node:20 npm install --omit=dev
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/app -w /app node:20 node scripts/ajouterCles.js
 docker restart linguatalk-app
 ```
 
-**Pour voir les clés USB**, le conteneur doit avoir accès à `/media` : il faut le recréer une fois avec
-une ligne de plus (`--mount …`). `rslave` permet de voir une clé branchée APRÈS le démarrage.
-```bash
-docker rm -f linguatalk-app
-docker run -d --name linguatalk-app --restart unless-stopped --network host \
-  --user "$(id -u):$(id -g)" -e HOME=/tmp -v ~/linguapath:/app -w /app/backend \
-  --mount type=bind,source=/media,target=/media,readonly,bind-propagation=rslave \
-  node:20 node index.js
-```
-Avant, vérifier où la station monte une clé USB : brancher une clé puis `lsblk` (colonne MOUNTPOINTS).
-Si rien n'est monté automatiquement (serveur sans bureau), demander à M. Abdelhamid.
-
-**Tester sans clé USB** : déposer un fichier dans `~/linguapath/maj/arrivee/`. Il est traité en quelques secondes.
+**2. Installer une mise à jour** : copier le `.zip` de la clé USB dans `~/linguapath/maj/arrivee/`.
+Il est traité dans les 30 secondes. Pour voir le résultat :
 ```bash
 docker logs --since 5m linguatalk-app 2>&1 | grep "mise à jour"
-cat ~/linguapath/backend/logs/imports.log
-ls ~/linguapath/maj/*
+ls ~/linguapath/maj/traites ~/linguapath/maj/rejetes
 ```
 
-**Fabriquer un fichier de mise à jour** (de notre côté, avec la même `MAJ_SECRET` dans le `.env`) :
-```bash
-node scripts/exporterContenu.js ./ma-maj        # le contenu actuel → ./ma-maj/data/
-# … modifier ./ma-maj/data/scenarios.json ou quiz.json …
-node scripts/creerMiseAJour.js --type contenu --version 1.0.0 --description "…" --dossier ./ma-maj
-```
+La surveillance démarre toute seule en mode local (`AI_PROVIDER=local`). Pour la couper : `MAJ_ACTIF=false` dans le `.env`.
 
 ## Vérifier que tout marche
 
