@@ -1,0 +1,22 @@
+[
+  {
+    "cle": "allemand-a1-boulangerie-1",
+    "langue": "Allemand",
+    "niveau": "A1",
+    "question": "Que signifie « Was darf es sein ? » à la boulangerie ?",
+    "options": ["Combien ça coûte ?", "Qu'est-ce que je vous sers ?", "Au revoir !", "Vous payez par carte ?"],
+    "reponseCorrecte": 1,
+    "questionEn": "What does « Was darf es sein? » mean at the bakery?",
+    "optionsEn": ["How much is it?", "What can I get you?", "Goodbye!", "Are you paying by card?"]
+  },
+  {
+    "cle": "allemand-a1-boulangerie-2",
+    "langue": "Allemand",
+    "niveau": "A1",
+    "question": "Comment dit-on « un petit pain » en allemand ?",
+    "options": ["ein Brötchen", "eine Brezel", "ein Kuchen", "ein Brot"],
+    "reponseCorrecte": 0,
+    "questionEn": "How do you say « a bread roll » in German?",
+    "optionsEn": ["ein Brötchen", "eine Brezel", "ein Kuchen", "ein Brot"]
+  }
+]
