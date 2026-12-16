@@ -112,13 +112,19 @@ Chaque fichier traité donne une ligne dans la collection `imports` :
   "description": "Nouveau scénario allemand",
   "statut": "applique",
   "message": "scenarios.json : 1 ajouté(s), 0 modifié(s), 0 caché(s)",
+  "nbElements": 1,
+  "source": "auto",
   "createdAt": "2026-12-18T11:02:14Z"
 }
 ```
 
 - `statut` : `applique` (installé), `rejete` (refusé à la vérification) ou `annule` (erreur pendant l'installation, base remise comme avant).
-- `GET /api/admin/imports` : l'historique, du plus récent au plus ancien.
-- `POST /api/admin/imports/scanner` : bouton « vérifier maintenant », sans attendre les 30 secondes.
+- `source` : `auto` (déposé dans `maj/arrivee`) ou `manuel` (envoyé avec le bouton de la page admin).
+
+La page admin (SCRUM-20) utilise :
+- `GET /api/admin/mises-a-jour/historique` : l'historique, du plus récent au plus ancien.
+- `POST /api/admin/mises-a-jour/import` : bouton de secours « importer un fichier ». Le `.zip` envoyé passe par les mêmes vérifications qu'un colis déposé dans le dossier.
+- `POST /api/admin/mises-a-jour/export` : pour SCRUM-21 (pas encore fait).
 
 ## 6. Fabriquer un fichier (de notre côté)
 

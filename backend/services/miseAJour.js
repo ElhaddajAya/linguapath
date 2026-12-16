@@ -143,6 +143,7 @@ async function restaurer(dossier)
 async function appliquer(donnees)
 {
     const bilan = []
+    let total = 0 // nombre total d'éléments touchés
     for (const [nom, liste] of Object.entries(donnees))
     {
         const { modele } = CONTENUS[nom]
@@ -165,12 +166,15 @@ async function appliquer(donnees)
             }
         }
         bilan.push(`${nom} : ${ajoutes} ajouté(s), ${modifies} modifié(s), ${caches} caché(s)`)
+        total += ajoutes + modifies + caches
     }
-    return bilan.join(' · ')
+    return { texte: bilan.join(' · '), total }
 }
 
 // ═══ Le traitement complet d'un fichier ═══
-async function traiterFichier(nomFichier)
+// source = 'auto' (dossier arrivee) ou 'manuel' (bouton de la page admin)
+// Renvoie la ligne d'historique créée
+async function traiterFichier(nomFichier, source = 'auto')
 {
     const chemin = path.join(ARRIVEE, nomFichier)
     const ranger = (dossier) => fs.renameSync(chemin, path.join(dossier, `${Date.now()}_${nomFichier}`))
@@ -183,10 +187,10 @@ async function traiterFichier(nomFichier)
         ({ manifest, donnees } = await verifier(chemin))
     } catch (err)
     {
-        await Import.create({ fichier: nomFichier, statut: 'rejete', message: err.message })
+        const ligne = await Import.create({ fichier: nomFichier, source, statut: 'rejete', message: err.message })
         ranger(REJETES)
         console.log(`[mise à jour] ${nomFichier} : REJETÉ — ${err.message}`)
-        return
+        return ligne
     }
 
     // 2. sauvegarder, puis 3. appliquer (et remettre la sauvegarde si ça casse)
@@ -195,15 +199,17 @@ async function traiterFichier(nomFichier)
     {
         await sauvegarder(dossierSauvegarde)
         const bilan = await appliquer(donnees)
-        await Import.create({ fichier: nomFichier, version: manifest.version, description: manifest.description, statut: 'applique', message: bilan })
+        const ligne = await Import.create({ fichier: nomFichier, source, version: manifest.version, description: manifest.description, statut: 'applique', message: bilan.texte, nbElements: bilan.total })
         ranger(TRAITES)
-        console.log(`[mise à jour] ${nomFichier} : APPLIQUÉ — ${bilan}`)
+        console.log(`[mise à jour] ${nomFichier} : APPLIQUÉ — ${bilan.texte}`)
+        return ligne
     } catch (err)
     {
         await restaurer(dossierSauvegarde)
-        await Import.create({ fichier: nomFichier, version: manifest.version, statut: 'annule', message: `Erreur : ${err.message}. La base a été remise comme avant.` })
+        const ligne = await Import.create({ fichier: nomFichier, source, version: manifest.version, statut: 'annule', message: `Erreur : ${err.message}. La base a été remise comme avant.` })
         ranger(REJETES)
         console.log(`[mise à jour] ${nomFichier} : ANNULÉ — ${err.message} (base remise comme avant)`)
+        return ligne
     }
 }
 
@@ -233,6 +239,25 @@ async function verifierDossier()
     return nombre
 }
 
+// ═══ Bouton de la page admin : importer un .zip envoyé depuis le navigateur ═══
+// Le fichier est posé dans "arrivee" puis traité tout de suite (mêmes vérifications qu'un colis normal)
+async function importerManuellement(nomOriginal, contenu)
+{
+    const nom = path.basename(nomOriginal || '')
+    if (!nom.endsWith('.zip')) throw new Error('Le fichier doit être un .zip')
+
+    while (occupe) await new Promise(r => setTimeout(r, 500)) // attendre si un autre fichier est en cours
+    occupe = true
+    try
+    {
+        fs.writeFileSync(path.join(ARRIVEE, nom), contenu)
+        return await traiterFichier(nom, 'manuel')
+    } finally
+    {
+        occupe = false
+    }
+}
+
 // Au démarrage du serveur : créer les dossiers, puis regarder "arrivee" toutes les 30 secondes
 function demarrerMisesAJour()
 {
@@ -241,4 +266,4 @@ function demarrerMisesAJour()
     console.log(`[mise à jour] le dossier ${ARRIVEE} est vérifié toutes les 30 s`)
 }
 
-module.exports = { demarrerMisesAJour, verifierDossier, calculerSignature, CONTENUS }
+module.exports = { demarrerMisesAJour, verifierDossier, importerManuellement, calculerSignature, CONTENUS }

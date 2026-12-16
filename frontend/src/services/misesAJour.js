@@ -30,7 +30,8 @@
 
 import api from "./api";
 
-export const MODE_EXEMPLE = true;
+// false = vraies données (import + historique faits par Aya). L'export (SCRUM-21) répond « pas encore disponible ».
+export const MODE_EXEMPLE = false;
 
 // ── Données d'exemple (seulement pour MODE_EXEMPLE) ──
 const EXEMPLES = [

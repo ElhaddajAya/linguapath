@@ -33,31 +33,61 @@ router.put('/scenarios/:id', updateScenario)
 router.delete('/scenarios/:id', deleteScenario)
 
 // ── Mises à jour par fichiers (SCRUM-18 / 19 / 20) ────────
-// GET  /api/admin/imports          → historique des imports (les plus récents d'abord)
-// POST /api/admin/imports/scanner  → bouton de secours : relire le dossier "arrivee" maintenant
+// Les routes suivent le format attendu par la page admin de Malak (frontend/src/services/misesAJour.js)
+// GET  /api/admin/mises-a-jour/historique → { operations: [...] } (les plus récentes d'abord)
+// POST /api/admin/mises-a-jour/import     → bouton de secours : envoyer un .zip (champ "fichier")
+// POST /api/admin/mises-a-jour/export     → SCRUM-21, pas encore fait
+const multer = require('multer')
 const Import = require('../models/Import')
-router.get('/imports', async (req, res) =>
+const { importerManuellement } = require('../services/miseAJour')
+
+// multer lit le fichier envoyé par le formulaire et le garde en mémoire (max 50 Mo)
+const envoi = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } })
+
+// Une ligne de la collection "imports" → une "opération" pour la page admin
+function enOperation(ligne)
 {
-  try
-  {
-    const imports = await Import.find().sort({ createdAt: -1 }).limit(100)
-    res.json({ imports })
-  } catch (err)
-  {
-    res.status(500).json({ message: 'Erreur serveur' })
-  }
+    return {
+        id: String(ligne._id),
+        type: 'import',
+        source: ligne.source || 'auto',
+        fichier: ligne.fichier,
+        version: ligne.version || '',
+        date: ligne.createdAt,
+        statut: ligne.statut === 'applique' ? 'reussi' : 'rejete', // "annule" s'affiche aussi en rouge
+        nbElements: ligne.nbElements || 0,
+        message: ligne.message,
+    }
+}
+
+router.get('/mises-a-jour/historique', async (req, res) =>
+{
+    try
+    {
+        const lignes = await Import.find().sort({ createdAt: -1 }).limit(100)
+        res.json({ operations: lignes.map(enOperation) })
+    } catch (err)
+    {
+        res.status(500).json({ message: 'Erreur serveur' })
+    }
 })
-router.post('/imports/scanner', async (req, res) =>
+
+router.post('/mises-a-jour/import', envoi.single('fichier'), async (req, res) =>
 {
-  try
-  {
-    const { verifierDossier } = require('../services/miseAJour')
-    const nombre = await verifierDossier()
-    res.json({ message: `${nombre} fichier(s) traité(s)`, nombre })
-  } catch (err)
-  {
-    res.status(500).json({ message: `Lecture du dossier impossible : ${err.message}` })
-  }
+    if (!req.file) return res.status(400).json({ message: 'Aucun fichier reçu' })
+    try
+    {
+        const ligne = await importerManuellement(req.file.originalname, req.file.buffer)
+        res.json({ operation: enOperation(ligne) })
+    } catch (err)
+    {
+        res.status(400).json({ message: err.message })
+    }
+})
+
+router.post('/mises-a-jour/export', (req, res) =>
+{
+    res.status(501).json({ message: "L'export n'est pas encore disponible (SCRUM-21)" })
 })
 
 module.exports = router

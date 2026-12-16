@@ -10,6 +10,9 @@ const ImportSchema = new mongoose.Schema({
     // applique = installé · rejete = refusé à la vérification · annule = erreur pendant l'installation, base remise comme avant
     statut: { type: String, enum: ['applique', 'rejete', 'annule'], required: true },
     message: { type: String, default: '' },      // ce qui s'est passé, en clair
+    nbElements: { type: Number, default: 0 },    // nombre d'éléments ajoutés + modifiés + cachés
+    // auto = déposé dans maj/arrivee · manuel = envoyé avec le bouton de la page admin
+    source: { type: String, enum: ['auto', 'manuel'], default: 'auto' },
 }, { timestamps: true }) // createdAt = date du traitement
 
 module.exports = mongoose.model('Import', ImportSchema)
