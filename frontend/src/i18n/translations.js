@@ -72,6 +72,8 @@ const translations = {
         confirmSave: { fr: 'Enregistrer et quitter', en: 'Save and leave' },
         confirmDiscard: { fr: 'Quitter sans enregistrer', en: 'Leave without saving' },
         confirmCancel: { fr: 'Annuler', en: 'Cancel' },
+        correction: { fr: 'Correction', en: 'Correction' },
+        tip: { fr: 'Conseil', en: 'Tip' }
     },
 
     // ── LEARNING LOG ──────────────────────────────────────────────F

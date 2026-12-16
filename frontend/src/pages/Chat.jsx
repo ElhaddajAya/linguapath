@@ -7,6 +7,8 @@ import {
   Languages,
   Mic,
   ArrowRight,
+  Lightbulb, // icône des corrections (fautes)
+  MessageCircle, // icône des conseils de registre (SCRUM-32)
 } from "lucide-react";
 // api = axios (requêtes normales) / envoyerMessageStream = réponse mot par mot (SCRUM-14)
 import api, { envoyerMessageStream } from "../services/api";
@@ -134,6 +136,11 @@ function UserAvatar({ avatar, nom }) {
 // ──────────────────────────────────────
 const LANGUES_NON_LATINES = ["Coréen", "Japonais", "Chinois", "Arabe"];
 
+// Mode test SCRUM-32 : true = j'ajoute un faux "💬 Conseil" à chaque réponse
+// pour voir le style avant que le backend envoie de vrais conseils.
+// ⚠️ À remettre à false avant de commit / push.
+const DEMO_CONSEIL = false;
+
 function extraireContenu(valeur) {
   if (typeof valeur !== "string") return valeur;
   try {
@@ -141,6 +148,86 @@ function extraireContenu(valeur) {
     if (parsed && typeof parsed.reponse === "string") return parsed.reponse;
   } catch {}
   return valeur;
+}
+
+// ──────────────────────────────────────
+// SCRUM-32 : séparer les remarques de la réplique
+// ──────────────────────────────────────
+// Le texte d'un message de l'IA ressemble à ça :
+//   💡 Correction : "je suis allé" → "je suis allée" — accord du participe
+//   💬 Conseil : "tu" → "vous" — avec un recruteur, on vouvoie
+//
+//   Très bien ! Parlez-moi de votre expérience.
+// Je mets les lignes 💡 et 💬 à part (pour les afficher en encadrés)
+// et je garde le reste comme réplique du personnage.
+function separerContenu(contenu) {
+  const texte = typeof contenu === "string" ? contenu : "";
+  const remarques = [];
+  const autresLignes = [];
+
+  texte.split("\n").forEach((ligne) => {
+    const propre = ligne.trim();
+    if (propre.startsWith("💡")) {
+      // faute → j'enlève "💡 Correction :" car le titre est affiché par l'encadré
+      remarques.push({
+        genre: "faute",
+        texte: propre.replace(/^💡\s*(Correction\s*:)?\s*/i, ""),
+      });
+    } else if (propre.startsWith("💬")) {
+      // conseil de registre → j'enlève "💬 Conseil :"
+      remarques.push({
+        genre: "registre",
+        texte: propre.replace(/^💬\s*(Conseil\s*:)?\s*/i, ""),
+      });
+    } else {
+      autresLignes.push(ligne);
+    }
+  });
+
+  return { remarques, reponse: autresLignes.join("\n").trim() };
+}
+
+// Un encadré au-dessus de la bulle : 💡 Correction (orange) ou 💬 Conseil (bleu, plus doux)
+function Remarque({ genre, texte }) {
+  const { t } = useLangue();
+
+  // Conseil de registre : la phrase est juste, mais pas adaptée à la situation
+  // → style bleu clair, sans effet "erreur"
+  if (genre === "registre") {
+    return (
+      <div
+        className='flex gap-2 items-start px-3 py-2 rounded-xl
+                   bg-blue-50 border border-blue-100 text-xs text-blue-800 leading-relaxed'
+      >
+        <MessageCircle
+          size={13}
+          className='shrink-0 mt-0.5 text-blue-400'
+        />
+        <span>
+          <span className='font-semibold'>{t("chat.tip")} :</span> {texte}
+        </span>
+      </div>
+    );
+  }
+
+  // Faute (grammaire, vocabulaire...) : style orange, comme une vraie correction
+  return (
+    <div
+      className='flex gap-2 items-start px-3 py-2 rounded-xl
+                 bg-orange-50 border border-orange-200 text-xs text-warm-800 leading-relaxed'
+    >
+      <Lightbulb
+        size={13}
+        className='shrink-0 mt-0.5 text-orange-500'
+      />
+      <span>
+        <span className='font-semibold text-orange-600'>
+          {t("chat.correction")} :
+        </span>{" "}
+        {texte}
+      </span>
+    </div>
+  );
 }
 
 function Message({ msg, langue, userAvatar, userNom }) {
@@ -158,6 +245,12 @@ function Message({ msg, langue, userAvatar, userNom }) {
   const langueInterfaceNom = langueInterface === "fr" ? "Français" : "Anglais";
   const afficherBoutonTraduction = langue !== langueInterfaceNom;
 
+  // Pour un message de l'IA : je sépare les remarques (💡 / 💬) de la réplique
+  const { remarques, reponse } =
+    msg.role === "assistant"
+      ? separerContenu(msg.contenu)
+      : { remarques: [], reponse: msg.contenu };
+
   const afficher = async () => {
     if (data) {
       setShow(!show);
@@ -166,8 +259,9 @@ function Message({ msg, langue, userAvatar, userNom }) {
     setLoading(true);
     try {
             // langueCible = langue de l'interface ('fr' ou 'en') → la traduction suit le bouton FR / EN
+      // Je traduis seulement la réplique (pas les remarques 💡 / 💬)
       const res = await api.post("/traduction", {
-        texte: msg.contenu,
+        texte: reponse || msg.contenu,
         langue,
         langueCible: langueInterface,
       });
@@ -209,13 +303,25 @@ function Message({ msg, langue, userAvatar, userNom }) {
       <LinguaPathAvatar />
 
       <div className='max-w-[75%] flex flex-col gap-1'>
-        <div
-          className='px-4 py-3 rounded-2xl rounded-bl-sm bg-white
-                      border border-warm-200 text-warm-800 text-sm
-                      leading-relaxed whitespace-pre-wrap'
-        >
-          {msg.contenu}
-        </div>
+        {/* Les remarques (💡 Correction / 💬 Conseil) au-dessus de la bulle */}
+        {remarques.map((r, i) => (
+          <Remarque
+            key={i}
+            genre={r.genre}
+            texte={r.texte}
+          />
+        ))}
+
+        {/* La réplique du personnage (peut être vide au tout début du stream) */}
+        {reponse && (
+          <div
+            className='px-4 py-3 rounded-2xl rounded-bl-sm bg-white
+                        border border-warm-200 text-warm-800 text-sm
+                        leading-relaxed whitespace-pre-wrap'
+          >
+            {reponse}
+          </div>
+        )}
 
         {show && data && (
           <div
@@ -490,9 +596,11 @@ export default function Chat() {
         (evenement) => {
           if (evenement.type === "corrections") {
             // les fautes trouvées → je les mets en haut de la bulle
-            lignesCorrection = (evenement.data || []).map(
-              (e) =>
-                `💡 Correction : "${e.faux}" → "${e.correct}" — ${e.explication}`,
+            // genre "registre" → 💬 Conseil ; sinon (ou champ absent) → 💡 Correction
+            lignesCorrection = (evenement.data || []).map((e) =>
+              e.genre === "registre"
+                ? `💬 Conseil : "${e.faux}" → "${e.correct}" — ${e.explication}`
+                : `💡 Correction : "${e.faux}" → "${e.correct}" — ${e.explication}`,
             );
             if (lignesCorrection.length) mettreAJourBulle(construireContenu());
           } else if (evenement.type === "morceau") {
@@ -505,7 +613,12 @@ export default function Chat() {
             else setSuggestionsData([]);
           } else if (evenement.type === "fin") {
             // le texte complet et définitif → il remplace ce que j'ai construit
-            mettreAJourBulle(extraireContenu(evenement.reponse));
+            let texteFinal = extraireContenu(evenement.reponse);
+            // Mode test : j'ajoute un faux conseil en haut pour voir le style bleu
+            if (DEMO_CONSEIL) {
+              texteFinal = `💬 Conseil : "tu" → "vous" — Avec un recruteur, on vouvoie.\n${texteFinal}`;
+            }
+            mettreAJourBulle(texteFinal);
           } else if (evenement.type === "erreur") {
             throw new Error(evenement.message);
           }
