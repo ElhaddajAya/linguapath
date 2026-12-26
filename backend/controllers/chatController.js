@@ -194,6 +194,62 @@ function chercherFautesFrequentes(message, langue)
         trouvees.push({ faux: debutSi[1], correct: debutSi[1][0] === 'S' ? 'Sí' : 'sí', explication: 'accent manquant (sí = oui)' })
     }
 
+    // ── Fautes d'accord très fréquentes (vues pendant la simulation du 26/12) ──
+    // Seulement des cas sans ambiguïté : une liste courte de mots connus.
+
+    // Anglais : "thanks you" → "thank you"
+    const thanksYou = message.match(/(thanks)\s+(you)(?!\p{L})/iu)
+    if (langue === 'Anglais' && thanksYou)
+    {
+        trouvees.push({ faux: `${thanksYou[1]} ${thanksYou[2]}`, correct: `${thanksYou[1][0]}hank ${thanksYou[2]}`, explication: 'on dit « thank you » (ou « thanks »)' })
+    }
+
+    // Anglais : "a" devant un mot qui commence par une voyelle → "an" (liste de mots courants)
+    const aVoyelle = message.match(/(^|[^\p{L}])(a)\s+(orange|apple|egg|onion|ice|hour|umbrella|omelette|apartment)(?!\p{L})/iu)
+    if (langue === 'Anglais' && aVoyelle)
+    {
+        trouvees.push({ faux: `${aVoyelle[2]} ${aVoyelle[3]}`, correct: `${aVoyelle[2]}n ${aVoyelle[3]}`, explication: 'accord (« an » devant une voyelle)' })
+    }
+
+    // Espagnol : "una agua" → "un agua", "mucho hambre" → "mucha hambre"
+    // (agua et hambre sont féminins, mais on dit "un agua" à cause du "a" accentué)
+    const unaAgua = message.match(/(una)\s+(agua)(?!\p{L})/iu)
+    if (langue === 'Espagnol' && unaAgua)
+    {
+        trouvees.push({ faux: `${unaAgua[1]} ${unaAgua[2]}`, correct: `${unaAgua[1][0]}n ${unaAgua[2]}`, explication: 'accord (on dit « un agua »)' })
+    }
+    const muchoHambre = message.match(/(mucho)\s+(hambre)(?!\p{L})/iu)
+    if (langue === 'Espagnol' && muchoHambre)
+    {
+        trouvees.push({ faux: `${muchoHambre[1]} ${muchoHambre[2]}`, correct: `${muchoHambre[1].slice(0, -1)}a ${muchoHambre[2]}`, explication: 'accord (hambre est féminin)' })
+    }
+
+    // Français : un nombre (deux à dix) + un nom courant au singulier → pluriel
+    const NOMS_FR = { personne: 'personnes', jour: 'jours', nuit: 'nuits', semaine: 'semaines', heure: 'heures', chambre: 'chambres', billet: 'billets', enfant: 'enfants', an: 'ans', gâteau: 'gâteaux', croissant: 'croissants', café: 'cafés', place: 'places' }
+    const nombreNom = message.match(/(^|[^\p{L}])(deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+(\p{L}+)(?!\p{L})/iu)
+    if (langue === 'Français' && nombreNom && NOMS_FR[nombreNom[3].toLowerCase()])
+    {
+        trouvees.push({ faux: `${nombreNom[2]} ${nombreNom[3]}`, correct: `${nombreNom[2]} ${NOMS_FR[nombreNom[3].toLowerCase()]}`, explication: 'accord (pluriel)' })
+    }
+    // Français : "les / des / mes... gâteau" → "gâteaux" (les noms en -eau prennent un x au pluriel)
+    const plurielEau = message.match(/(^|[^\p{L}])(les|des|mes|tes|ses|nos|vos|ces)\s+(\p{L}+eau)(?!\p{L})/iu)
+    if (langue === 'Français' && plurielEau)
+    {
+        trouvees.push({ faux: `${plurielEau[2]} ${plurielEau[3]}`, correct: `${plurielEau[2]} ${plurielEau[3]}x`, explication: 'accord (pluriel en -x)' })
+    }
+
+    // Allemand : "ein" devant un nom féminin → "eine" ; "ein" devant un nom masculin après möchte / nehme... → "einen"
+    const FEMININS_DE = ['Brezel', 'Tasse', 'Flasche', 'Cola', 'Suppe', 'Pizza', 'Fahrkarte', 'Wohnung', 'Frage', 'Karte']
+    const MASCULINS_DE = ['Kaffee', 'Tee', 'Kuchen', 'Saft', 'Wein', 'Salat', 'Tisch', 'Termin', 'Apfelstrudel', 'Fahrschein']
+    if (langue === 'Allemand')
+    {
+        const einFem = message.match(new RegExp(`(^|[^\\p{L}])(ein)\\s+(${FEMININS_DE.join('|')})(?!\\p{L})`, 'iu'))
+        if (einFem) trouvees.push({ faux: `${einFem[2]} ${einFem[3]}`, correct: `${einFem[2]}e ${einFem[3]}`, explication: `accord (« ${einFem[3]} » est féminin)` })
+
+        const einMasc = message.match(new RegExp(`(möchte|nehme|hätte gern|brauche|kaufe|bestelle)\\s+(ein)\\s+(${MASCULINS_DE.join('|')})(?!\\p{L})`, 'iu'))
+        if (einMasc) trouvees.push({ faux: `${einMasc[2]} ${einMasc[3]}`, correct: `${einMasc[2]}en ${einMasc[3]}`, explication: 'accord (accusatif masculin : « einen »)' })
+    }
+
     if (!regles) return trouvees
 
     // On découpe le message en mots (lettres seulement) et on cherche chaque mot dans la liste
@@ -642,7 +698,7 @@ A step is done when the learner answered it, or when the learner already gave th
 If all the steps are done (you already said goodbye), just say goodbye again in a few words: never start the scene again.
 ` : ''}
 ### RULES
-1. Speak only ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}, as your character, with correct punctuation and accents. Never correct the learner. Never speak as the learner (you give the information, the learner asks for it).
+1. Speak only ${langueEN}${estLangueNonLatine ? ' (native script only)' : ''}, as your character, with correct punctuation and accents. Never correct the learner, but always use the correct form yourself: never repeat the learner's mistake (if they write "a orange juice", you write "an orange juice"). Never speak as the learner (you give the information, the learner asks for it).
 2. Use what the learner just said. Never ask again for something they already told you. If they ask a question, answer it first. Stay consistent with what you already said (prices, times...).
 3. Level ${niveau}: ${limite.style}. Maximum ${limite.phrases} sentences and ${limite.mots} words.
 4. End with ONE short question that leads to the next step (except when you say goodbye).

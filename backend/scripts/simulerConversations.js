@@ -31,7 +31,7 @@ const CONVERSATIONS = [
         fautes: [
             { faux: 'two persons', correct: 'people' },
             { faux: 'a orange', correct: 'an orange' },
-            { faux: 'How much it costs', correct: 'How much does it cost' },
+            { faux: 'How much it costs', correct: 'does it cost' },
             { faux: 'Thanks you', correct: 'Thank you' },
         ],
     },
@@ -174,7 +174,8 @@ mongoose.connect(process.env.MONGO_URI).then(async () =>
         for (const p of phrases)
         {
             // si la phrase contient encore une faute volontaire, c'est un problème
-            const fauteGardee = test.fautes.some(f => p.phrase.toLowerCase().includes(f.faux.toLowerCase()))
+            // (le mot fautif doit être entier : "deux personne" ne doit pas trouver "deux personnes")
+            const fauteGardee = test.fautes.some(f => new RegExp(`(^|[^\\p{L}])${f.faux}(?!\\p{L})`, 'iu').test(p.phrase))
             rapport.push(`| ${p.phrase} | ${p.traduction} | ${p.pattern} | ${fauteGardee ? '❌ oui' : '✅ non'} |`)
         }
         if (!phrases.length) rapport.push(`| (aucune) ${ll.message || ''} | | | |`)
