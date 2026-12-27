@@ -5,10 +5,14 @@ import { useParams, useNavigate } from "react-router-dom";
 import Navbar from "../components/NavBar";
 import { ArrowLeft, Calendar, Clock, MessageSquare } from "lucide-react";
 import api from "../services/api";
+import { useLangue } from "../contexts/LangueContext";
+import { nomLangue, texteSelonLangue } from "../i18n/langues";
 
 export default function HistoriqueDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
+  // langueInterface = 'fr' ou 'en' (bouton FR / EN)
+  const { langue: langueInterface } = useLangue();
   const [conversation, setConversation] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -78,10 +82,10 @@ export default function HistoriqueDetail() {
             <span className='text-3xl'>{conversation.scenarioEmoji}</span>
             <div>
               <h1 className='font-semibold text-warm-900'>
-                {conversation.scenarioTitre}
+                {texteSelonLangue(conversation.scenarioTitre, conversation.scenarioTitreEn, langueInterface)}
               </h1>
               <p className='text-sm text-warm-500'>
-                {conversation.langue} · Niveau {conversation.niveau}
+                {nomLangue(conversation.langue, langueInterface)} · {langueInterface === "en" ? "Level" : "Niveau"} {conversation.niveau}
               </p>
             </div>
           </div>

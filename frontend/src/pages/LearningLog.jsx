@@ -93,6 +93,7 @@ export default function LearningLog() {
 
   // ─ State : thèmes disponibles (extraits des entries)
   const [themes, setThemes] = useState([]);
+  const [themesEn, setThemesEn] = useState({}); // thème FR → thème EN
 
   // ─ State : modal d'ajout manuel
   const [showModal, setShowModal] = useState(false);
@@ -152,6 +153,10 @@ export default function LearningLog() {
       // Extraire les thèmes uniques pour le filtre
       const themesUniques = [...new Set(res.data.entries.map((e) => e.theme))];
       setThemes(themesUniques);
+      // thème français → thème anglais (pour afficher le filtre en anglais)
+      const enAnglais = {};
+      res.data.entries.forEach((e) => { if (e.themeEn) enAnglais[e.theme] = e.themeEn; });
+      setThemesEn(enAnglais);
     } catch (err) {
       console.error("Erreur chargement learning log :", err.message);
     } finally {
@@ -316,7 +321,7 @@ export default function LearningLog() {
                     key={theme}
                     value={theme}
                   >
-                    {theme}
+                    {texteSelonLangue(theme, themesEn[theme], langueInterface)}
                   </option>
                 ))}
               </select>

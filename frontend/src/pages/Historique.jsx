@@ -7,7 +7,7 @@ import { Clock, ChevronUp, ChevronDown, ArrowRight } from "lucide-react";
 import api from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
 // Drapeaux + noms des langues en FR/EN (un seul endroit pour toute l'app, SCRUM-31)
-import { LANGUE_EMOJI, nomLangue } from "../i18n/langues";
+import { LANGUE_EMOJI, nomLangue, texteSelonLangue } from "../i18n/langues";
 
 
 // Formater la durée en mm:ss — "min"/"s" restent identiques en FR/EN, pas besoin de t()
@@ -141,7 +141,7 @@ export default function Historique() {
                       <span className='text-2xl'>{conv.scenarioEmoji}</span>
                       <div>
                         <p className='font-semibold text-warm-900 text-sm'>
-                          {conv.scenarioTitre}
+                          {texteSelonLangue(conv.scenarioTitre, conv.scenarioTitreEn, langue)}
                         </p>
                         <p className='text-xs text-warm-500 mt-0.5'>
                           {LANGUE_EMOJI[conv.langue]} {nomLangue(conv.langue, langue)} ·{" "}

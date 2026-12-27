@@ -220,7 +220,7 @@ function ThemeNode({ data }) {
             color: data.dimmed ? "#A8A29E" : "#EA580C",
           }}
         >
-          {data.label}
+          {data.nomAffiche || data.label}
         </div>
         <div
           style={{ fontSize: 10, color: data.dimmed ? "#C4B5AC" : "#9A3412" }}
@@ -376,7 +376,8 @@ const nodeTypes = {
 // passée depuis le composant principal car ces fonctions sont hors du contexte React
 // nomLangueFn : fonction ("Anglais") => "English" ou "Anglais" selon l'interface (même raison)
 // ════════════════════════════════════════════════════════════════════════════
-function construireArbreComplet(entries, phraseLabelFn, nomLangueFn) {
+// themeFn(theme) = le nom du thème à afficher (en anglais si l'interface est en anglais)
+function construireArbreComplet(entries, phraseLabelFn, nomLangueFn, themeFn = (t) => t) {
   const nodes = [],
     edges = [];
   const CX = 0,
@@ -454,6 +455,7 @@ function construireArbreComplet(entries, phraseLabelFn, nomLangueFn) {
         type: "themeNode",
         data: {
           label: theme,
+          nomAffiche: themeFn(theme),
           count: totalTheme,
           langueKey: lang,
           themeKey: theme,
@@ -703,6 +705,17 @@ function MindMapInner({
     [langueInterface],
   );
 
+  // Nom du thème à afficher : en anglais si l'interface est en anglais
+  // (le serveur envoie themeEn avec chaque phrase du Learning Log)
+  const themeFn = useCallback(
+    (th) => {
+      if (langueInterface !== "en") return th;
+      const avecAnglais = allEntries.find((e) => e.theme === th && e.themeEn);
+      return avecAnglais ? avecAnglais.themeEn : th;
+    },
+    [langueInterface, allEntries],
+  );
+
   const exportPNG = useCallback(() => {
     const allNodes = getNodes();
     if (!allNodes.length) return;
@@ -766,9 +779,9 @@ function MindMapInner({
   const { nodes: nodesBase, edges: edgesBase } = useMemo(
     () =>
       allEntries.length
-        ? construireArbreComplet(allEntries, phraseLabelFn, nomLangueFn)
+        ? construireArbreComplet(allEntries, phraseLabelFn, nomLangueFn, themeFn)
         : { nodes: [], edges: [] },
-    [allEntries, phraseLabelFn, nomLangueFn],
+    [allEntries, phraseLabelFn, nomLangueFn, themeFn],
   );
 
   const onSelectLangue = useCallback(

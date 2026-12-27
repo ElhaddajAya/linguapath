@@ -13,6 +13,7 @@ import {
 // api = axios (requêtes normales) / envoyerMessageStream = réponse mot par mot (SCRUM-14)
 import api, { envoyerMessageStream } from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
+import { nomLangue, texteSelonLangue } from "../i18n/langues";
 // J'importe le mode hors ligne pour savoir si je dois désactiver le micro
 import { OFFLINE_MODE } from "../config";
 
@@ -445,6 +446,7 @@ export default function Chat() {
           try {
             const resSugg = await api.post("/chat/message", {
               scenarioId,
+              langueInterface,
               historique: conv.messages,
               message:
                 "__SUGGESTIONS_ONLY__ Do not respond in character. Just return 3 suggestions the user could say next based on the conversation history. Return JSON only.",
@@ -459,6 +461,7 @@ export default function Chat() {
         } else {
           const intro = await api.post("/chat/message", {
             scenarioId,
+            langueInterface,
             historique: [],
             message: `Begin the scenario now. Write your opening message in the scenario language:
 - Greet the user briefly in your role (2-3 sentences max)
@@ -592,7 +595,8 @@ export default function Chat() {
 
     try {
       await envoyerMessageStream(
-        { scenarioId, historique: historique, message: messageUser },
+        // langueInterface : pour que les explications des corrections soient dans la langue de l'interface
+        { scenarioId, historique: historique, message: messageUser, langueInterface },
         (evenement) => {
           if (evenement.type === "corrections") {
             // les fautes trouvées → je les mets en haut de la bulle
@@ -807,9 +811,10 @@ export default function Chat() {
           <span className='text-2xl'>{scenario?.emoji}</span>
           <div>
             <h1 className='font-semibold text-warm-900 text-sm'>
-              {scenario?.titre}
+              {/* titre en anglais si l'interface est en anglais */}
+              {texteSelonLangue(scenario?.titre, scenario?.titreEn, langueInterface)}
             </h1>
-            <p className='text-xs text-warm-400'>{scenario?.langue}</p>
+            <p className='text-xs text-warm-400'>{nomLangue(scenario?.langue, langueInterface)}</p>
           </div>
         </div>
         <button

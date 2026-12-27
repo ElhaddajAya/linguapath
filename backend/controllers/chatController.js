@@ -499,7 +499,7 @@ function filtrerCorrections(erreurs, message)
 }
 
 // ── Appel 1 : la correction ─────────────────────────────────────
-async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique)
+async function corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique, langueInterface = 'fr')
 {
     // Exemples de la langue du scénario (ou exemples simples pour les langues en ligne seulement)
     const exemples = EXEMPLES_CORRECTION[scenario.langue]
@@ -559,7 +559,47 @@ Reply only in JSON: {"erreurs":[{"faux":"...","correct":"...","type":"..."}]}`
     // Corrections du modèle + fautes fréquentes trouvées par le code,
     // puis le filtre enlève les fausses corrections et les doublons
     const toutes = [...chercherFautesFrequentes(message, scenario.langue), ...(Array.isArray(erreursModele) ? erreursModele : [])]
-    return filtrerCorrections(toutes, message).map(e => corrigerExplication(e, scenario.langue))
+    return filtrerCorrections(toutes, message)
+        .map(e => corrigerExplication(e, scenario.langue))
+        .map(e => traduireExplication(e, langueInterface)) // en anglais si l'interface est en anglais
+}
+
+// ── Explications en anglais (interface EN, SCRUM-31) ──
+// Les explications sont toujours écrites par le code (liste fixe), donc un simple dictionnaire suffit.
+const EXPLICATIONS_EN = {
+    'orthographe': 'spelling',
+    'accent manquant': 'missing accent',
+    'majuscule': 'capital letter',
+    'majuscule (les noms en prennent une)': 'capital letter (nouns take one)',
+    'verbe (conjugaison)': 'verb (conjugation)',
+    'temps du verbe': 'verb tense',
+    'accord (genre / nombre)': 'agreement (gender / number)',
+    'mot manquant ou en trop': 'missing or extra word',
+    'préposition': 'preposition',
+    'ordre des mots': 'word order',
+    'Umlaut manquant': 'missing Umlaut',
+    'apostrophe manquante': 'missing apostrophe',
+    'accent manquant (sí = oui)': 'missing accent (sí = yes)',
+    'accord (accusatif masculin : « einen »)': 'agreement (masculine accusative: "einen")',
+    'accord (hambre est féminin)': 'agreement ("hambre" is feminine)',
+    'accord (on dit « un agua »)': 'agreement (we say "un agua")',
+    'accord (pluriel en -x)': 'agreement (plural with -x)',
+    'accord (pluriel)': 'agreement (plural)',
+    'accord (« an » devant une voyelle)': 'agreement ("an" before a vowel)',
+    'on dit « thank you » (ou « thanks »)': 'we say "thank you" (or "thanks")',
+    'orthographe (« voir » = le verbe)': 'spelling ("voir" = the verb)',
+    'préposition (on dit « gracias por »)': 'preposition (we say "gracias por")',
+    '« I » prend toujours une majuscule': '"I" always takes a capital letter',
+    'faute': 'mistake',
+}
+
+function traduireExplication(e, langueInterface)
+{
+    if (langueInterface !== 'en') return e
+    // explication avec un mot qui change : « Brezel » est féminin
+    const feminin = (e.explication || '').match(/^accord \(« (.+) » est féminin\)$/)
+    if (feminin) return { ...e, explication: `agreement ("${feminin[1]}" is feminine)` }
+    return { ...e, explication: EXPLICATIONS_EN[e.explication] || e.explication }
 }
 
 // ── Petits outils pour comparer des textes (protections dans le code) ──
@@ -971,7 +1011,8 @@ async function repondreEnPersonnageStream(message, historique, scenario, niveau,
 // ── POST /api/chat/message ──
 const envoyerMessageChat = async (req, res) =>
 {
-    const { scenarioId, historique, message } = req.body
+    // langueInterface = 'fr' ou 'en' (pour la langue des explications des corrections)
+    const { scenarioId, historique, message, langueInterface } = req.body
 
     if (!scenarioId || !message)
     {
@@ -1002,7 +1043,7 @@ const envoyerMessageChat = async (req, res) =>
 
         // Les deux appels sont indépendants → on les lance en même temps
         const [corrections, reponsePersonnage] = await Promise.all([
-            estMessageTechnique ? [] : corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique),
+            estMessageTechnique ? [] : corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique, langueInterface),
             repondreEnPersonnage(message, historique, scenario, niveauUser, langueEN, estLangueNonLatine),
         ])
 
@@ -1037,7 +1078,8 @@ const envoyerMessageChat = async (req, res) =>
 //   {"type":"erreur","message":"..."}     si quelque chose plante
 const envoyerMessageChatStream = async (req, res) =>
 {
-    const { scenarioId, historique, message } = req.body
+    // langueInterface = 'fr' ou 'en' (pour la langue des explications des corrections)
+    const { scenarioId, historique, message, langueInterface } = req.body
 
     if (!scenarioId || !message)
     {
@@ -1094,7 +1136,7 @@ const envoyerMessageChatStream = async (req, res) =>
         //    Dès qu'elle est prête, je l'envoie au frontend.
         const promesseCorrections = debutReplique.then(() => estMessageTechnique
             ? []
-            : corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique)
+            : corrigerMessage(message, scenario, langueEN, estLangueNonLatine, derniereReplique, langueInterface)
         ).then(corrections =>
         {
             envoyer({ type: 'corrections', data: corrections })
@@ -1123,4 +1165,4 @@ const envoyerMessageChatStream = async (req, res) =>
     }
 }
 
-module.exports = { envoyerMessageChat, envoyerMessageChatStream, decouperPhrases, ressemblance, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }
+module.exports = { envoyerMessageChat, envoyerMessageChatStream, traduireExplication, decouperPhrases, ressemblance, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }
