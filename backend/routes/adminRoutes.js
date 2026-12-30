@@ -36,10 +36,13 @@ router.delete('/scenarios/:id', deleteScenario)
 // Les routes suivent le format attendu par la page admin de Malak (frontend/src/services/misesAJour.js)
 // GET  /api/admin/mises-a-jour/historique → { operations: [...] } (les plus récentes d'abord)
 // POST /api/admin/mises-a-jour/import     → bouton de secours : envoyer un .zip (champ "fichier")
-// POST /api/admin/mises-a-jour/export     → SCRUM-21, pas encore fait
+// POST /api/admin/mises-a-jour/export     → bouton « Exporter maintenant » : fabrique le fichier des apprentissages (SCRUM-21)
+// GET  /api/admin/mises-a-jour/export/:fichier → télécharger un fichier d'export (pour le mettre sur la clé USB)
 const multer = require('multer')
 const Import = require('../models/Import')
 const { importerManuellement } = require('../services/miseAJour')
+const { exporterApprentissages, EXPORTS } = require('../services/partageApprentissages')
+const path = require('path')
 
 // multer lit le fichier envoyé par le formulaire et le garde en mémoire (max 50 Mo)
 const envoi = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } })
@@ -49,7 +52,7 @@ function enOperation(ligne)
 {
     return {
         id: String(ligne._id),
-        type: 'import',
+        type: ligne.type || 'import',
         source: ligne.source || 'auto',
         fichier: ligne.fichier,
         version: ligne.version || '',
@@ -85,9 +88,24 @@ router.post('/mises-a-jour/import', envoi.single('fichier'), async (req, res) =>
     }
 })
 
-router.post('/mises-a-jour/export', (req, res) =>
+router.post('/mises-a-jour/export', async (req, res) =>
 {
-    res.status(501).json({ message: "L'export n'est pas encore disponible (SCRUM-21)" })
+    try
+    {
+        const ligne = await exporterApprentissages('manuel')
+        res.json({ operation: enOperation(ligne) })
+    } catch (err)
+    {
+        res.status(400).json({ message: err.message })
+    }
+})
+
+router.get('/mises-a-jour/export/:fichier', (req, res) =>
+{
+    // path.basename : on refuse tout chemin du genre "../../.env"
+    const nom = path.basename(req.params.fichier)
+    if (!nom.startsWith('apprentissages_') || !nom.endsWith('.zip')) return res.status(400).json({ message: 'Fichier invalide' })
+    res.download(path.join(EXPORTS, nom), nom, err => { if (err && !res.headersSent) res.status(404).json({ message: 'Fichier introuvable' }) })
 })
 
 module.exports = router

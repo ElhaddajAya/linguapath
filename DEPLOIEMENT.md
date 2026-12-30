@@ -85,6 +85,8 @@ docker logs --since 5m linguatalk-app 2>&1 | grep "mise à jour"
 ls ~/linguapath/maj/traites ~/linguapath/maj/rejetes
 ```
 
+**3. Le nom du serveur** (pour les exports d'apprentissages) : ajouter `SERVEUR_NOM=station-test` dans le `.env`. Les exports arrivent dans `~/linguapath/maj/exports/` (voir `docs/FORMAT_MISE_A_JOUR.md`).
+
 La surveillance démarre toute seule en mode local (`AI_PROVIDER=local`). Pour la couper : `MAJ_ACTIF=false` dans le `.env`.
 
 ## Vérifier que tout marche
