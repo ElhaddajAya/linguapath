@@ -7,6 +7,8 @@ import { ArrowLeft, Calendar, Clock, MessageSquare } from "lucide-react";
 import api from "../services/api";
 import { useLangue } from "../contexts/LangueContext";
 import { nomLangue, texteSelonLangue } from "../i18n/langues";
+// Les encadrés 💡 Correction / 💬 Conseil (même affichage que dans le chat)
+import { separerContenu, Remarque } from "../components/Remarques";
 
 export default function HistoriqueDetail() {
   const { id } = useParams();
@@ -98,31 +100,59 @@ export default function HistoriqueDetail() {
 
         {/* Tous les messages */}
         <div className='flex flex-col gap-3'>
-          {conversation.messages.map((msg, i) => (
-            <div
-              key={i}
-              className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-            >
+          {conversation.messages.map((msg, i) => {
+            // ── Message de l'apprenant : bulle orange à droite (comme avant) ──
+            if (msg.role === "user") {
+              return (
+                <div
+                  key={i}
+                  className='flex justify-end'
+                >
+                  <div
+                    className='max-w-[75%] px-4 py-3 rounded-2xl rounded-br-sm text-sm
+                               leading-relaxed whitespace-pre-wrap text-white'
+                    style={{
+                      background: "linear-gradient(135deg, #F59E0B, #EA580C)",
+                    }}
+                  >
+                    {msg.contenu}
+                  </div>
+                </div>
+              );
+            }
+
+            // ── Message de l'IA : je sépare les remarques (💡 / 💬) de la réplique ──
+            const { remarques, reponse } = separerContenu(msg.contenu);
+
+            return (
               <div
-                className={`max-w-[75%] px-4 py-3 rounded-2xl text-sm
-                                           leading-relaxed whitespace-pre-wrap
-                                           ${
-                                             msg.role === "user"
-                                               ? "text-white rounded-br-sm"
-                                               : "bg-white border border-warm-200 text-warm-800 rounded-bl-sm"
-                                           }`}
-                style={
-                  msg.role === "user"
-                    ? {
-                        background: "linear-gradient(135deg, #F59E0B, #EA580C)",
-                      }
-                    : {}
-                }
+                key={i}
+                className='flex justify-start'
               >
-                {msg.contenu}
+                <div className='max-w-[75%] flex flex-col gap-1'>
+                  {/* Les encadrés au-dessus de la bulle */}
+                  {remarques.map((r, j) => (
+                    <Remarque
+                      key={j}
+                      genre={r.genre}
+                      texte={r.texte}
+                    />
+                  ))}
+
+                  {/* La réplique du personnage */}
+                  {reponse && (
+                    <div
+                      className='px-4 py-3 rounded-2xl rounded-bl-sm text-sm
+                                 leading-relaxed whitespace-pre-wrap
+                                 bg-white border border-warm-200 text-warm-800'
+                    >
+                      {reponse}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
