@@ -57,7 +57,8 @@ function enOperation(ligne)
         fichier: ligne.fichier,
         version: ligne.version || '',
         date: ligne.createdAt,
-        statut: ligne.statut === 'applique' ? 'reussi' : 'rejete', // "annule" s'affiche aussi en rouge
+        // "reussi" (vert), "vide" (gris : export sans nouvelle phrase, pas une erreur), "rejete" (rouge, aussi pour "annule")
+        statut: ligne.statut === 'applique' ? 'reussi' : ligne.statut === 'vide' ? 'vide' : 'rejete',
         nbElements: ligne.nbElements || 0,
         message: ligne.message,
     }

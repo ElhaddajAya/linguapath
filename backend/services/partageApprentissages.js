@@ -117,7 +117,7 @@ async function exporterApprentissages(source = 'auto')
     if (!apprentissages.length)
     {
         if (source === 'auto') return null
-        return Import.create({ type: 'export', source, fichier: '—', statut: 'rejete', message: 'Aucune nouvelle phrase depuis le dernier export.' })
+        return Import.create({ type: 'export', source, fichier: '—', statut: 'vide', message: 'Aucune nouvelle phrase depuis le dernier export.' }) // pas une erreur → « vide »
     }
 
     const date = new Date().toISOString()

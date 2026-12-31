@@ -10,7 +10,7 @@ const ImportSchema = new mongoose.Schema({
     version: { type: String, default: '' },      // ex : "1.0.0"
     description: { type: String, default: '' },  // texte du manifest
     // applique = installé · rejete = refusé à la vérification · annule = erreur pendant l'installation, base remise comme avant
-    statut: { type: String, enum: ['applique', 'rejete', 'annule'], required: true },
+    statut: { type: String, enum: ['applique', 'rejete', 'annule', 'vide'], required: true },
     message: { type: String, default: '' },      // ce qui s'est passé, en clair
     nbElements: { type: Number, default: 0 },    // nombre d'éléments ajoutés + modifiés + cachés
     // auto = déposé dans maj/arrivee · manuel = envoyé avec le bouton de la page admin
