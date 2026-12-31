@@ -74,6 +74,7 @@ FRONTEND_URL=http://<adresse-du-serveur>:8686
 MAJ_SECRET=<le mot de passe secret des mises à jour, fourni par l'équipe>
 SERVEUR_NOM=<nom du serveur, ex : ecole-agdal-classe-A>
 EXPORT_JOURS=7
+SAUVEGARDES_A_GARDER=7
 ```
 
 | Variable | À quoi elle sert |
@@ -83,6 +84,7 @@ EXPORT_JOURS=7
 | `MAJ_SECRET` | sert à vérifier que les fichiers de mise à jour viennent bien de l'équipe. **Il doit être le même que celui de l'équipe**, sinon toutes les mises à jour seront rejetées |
 | `SERVEUR_NOM` | le nom de ce serveur. Il apparaît dans le nom des fichiers d'export, pour que l'équipe sache de quelle école ils viennent |
 | `EXPORT_JOURS` | tous les combien de jours l'export des apprentissages se fait tout seul (7 = une fois par semaine) |
+| `SAUVEGARDES_A_GARDER` | combien de sauvegardes de la base on garde (7 = les 7 derniers jours). Voir la partie 2.6 |
 | `MAJ_ACTIF=false` | (facultatif) arrêter la surveillance automatique du dossier des mises à jour |
 
 > ⚠️ Le fichier `.env` contient des secrets : il ne doit **jamais** être envoyé sur GitHub, ni montré dans une capture d'écran.
@@ -281,3 +283,25 @@ Une phrase est **refusée** si :
 Dans l'**historique**, la ligne de l'export indique combien de phrases ont été exportées, combien ont été refusées, et pourquoi. Exemple : « 161 phrase(s) exportée(s) sur 178 · 8 refusée(s) : 1 trop courte ou trop longue, … ».
 
 > 🔒 Le fichier d'export est **signé**, comme les mises à jour. L'équipe peut donc vérifier qu'il vient bien d'un serveur LinguaTalk et qu'il n'a pas été modifié.
+
+## 2.6 La sauvegarde de la base de données
+
+Une fois par jour, le serveur copie **toute la base** (comptes, conversations, Learning Log, scénarios, quiz) dans un fichier `.zip`.
+
+- Les fichiers sont rangés dans `~/linguapath/maj/sauvegardes-base/` et s'appellent `sauvegarde_<date>.zip`.
+- On garde seulement les **7 dernières** (réglage `SAUVEGARDES_A_GARDER`). Les plus anciennes sont supprimées toutes seules.
+- Le serveur vérifie toutes les heures : si la dernière sauvegarde a plus de 24 h, il en fait une nouvelle. Comme ça, ça marche même si le PC est éteint la nuit.
+
+> 🔒 Ce fichier contient les données des élèves. Il reste sur le serveur et ne doit **jamais** être envoyé à l'équipe (on envoie seulement l'export des apprentissages, partie 2.5).
+
+### Remettre la base comme avant (en cas de problème)
+
+```bash
+cd ~/linguapath
+# 1. Voir les sauvegardes disponibles
+docker exec linguatalk-app sh -c "cd backend && node scripts/restaurerSauvegarde.js"
+# 2. Remettre la base comme dans une sauvegarde (remplace TOUT le contenu actuel)
+docker exec linguatalk-app sh -c "cd backend && node scripts/restaurerSauvegarde.js sauvegarde_2026-12-31-15-20.zip --oui"
+# 3. Redémarrer l'application
+docker restart linguatalk-app
+```
