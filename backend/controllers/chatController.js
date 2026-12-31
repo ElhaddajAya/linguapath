@@ -926,7 +926,8 @@ function enleverQuestionFinDeScene(reponse, historiquePropre)
 // Différences avec la version normale :
 //   - pas de 2e essai si la question est répétée (le texte est déjà affiché à l'écran)
 //   - raccourcir() est appliqué à la fin : le texte final (sauvegardé) respecte la longueur du niveau
-async function repondreEnPersonnageStream(message, historique, scenario, niveau, langueEN, estLangueNonLatine, onMorceau)
+// avecSuggestions = false → on ne demande pas les suggestions (elles seront demandées plus tard, si l'élève clique sur « Aide »)
+async function repondreEnPersonnageStream(message, historique, scenario, niveau, langueEN, estLangueNonLatine, onMorceau, avecSuggestions = true)
 {
     // Même historique que la version normale (début + fin des longues conversations)
     const { propre: historiquePropre, court: historiqueCourt } = preparerHistorique(historique)
@@ -1000,6 +1001,8 @@ async function repondreEnPersonnageStream(message, historique, scenario, niveau,
     }
 
     // 2. Les suggestions, demandées après (même appel et même nettoyage que la "protection 4")
+    //    Hors ligne, elles ne sont plus demandées ici : un appel de moins au modèle pour chaque message
+    if (!avecSuggestions) return { reponse, suggestions: [] }
     const dejaDit = (historique || []).filter(m => m.role === 'user').map(m => m.contenu).concat(message)
     const suggestions = nettoyerSuggestions(
         await suggestionsSeules(reponse, scenario, niveau, langueEN, [...historiquePropre, { role: 'user', contenu: message }]),
@@ -1079,7 +1082,8 @@ const envoyerMessageChat = async (req, res) =>
 const envoyerMessageChatStream = async (req, res) =>
 {
     // langueInterface = 'fr' ou 'en' (pour la langue des explications des corrections)
-    const { scenarioId, historique, message, langueInterface } = req.body
+    // sansSuggestions = true → pas de suggestions après la réplique (l'élève les demande avec le bouton « Aide »)
+    const { scenarioId, historique, message, langueInterface, sansSuggestions } = req.body
 
     if (!scenarioId || !message)
     {
@@ -1127,7 +1131,8 @@ const envoyerMessageChatStream = async (req, res) =>
             {
                 signalerDebut()
                 envoyer({ type: 'morceau', texte: morceau })
-            }
+            },
+            !sansSuggestions
         )
         promesseReplique.then(signalerDebut, signalerDebut) // au cas où aucun morceau n'arrive (erreur)
 
@@ -1165,4 +1170,38 @@ const envoyerMessageChatStream = async (req, res) =>
     }
 }
 
-module.exports = { envoyerMessageChat, envoyerMessageChatStream, traduireExplication, decouperPhrases, ressemblance, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }
+// ── Suggestions à la demande (bouton « Aide » du chat) ──
+// POST /api/chat/suggestions { scenarioId, historique }
+// Avant, les 3 suggestions (+ leurs 3 traductions) étaient demandées après CHAQUE message.
+// Sur la station sans carte graphique, ça faisait 4 appels au modèle en plus par message.
+// Maintenant, elles sont demandées seulement quand l'élève en a besoin.
+const demanderSuggestions = async (req, res) =>
+{
+    try
+    {
+        const { scenarioId, historique } = req.body
+        const scenario = await Scenario.findById(scenarioId)
+        if (!scenario) return res.status(404).json({ message: 'Scénario introuvable' })
+
+        const niveau = req.user.langues?.find(l => l.langue === scenario.langue)?.niveau || 'A1'
+        const langueEN = LANGUES_EN[scenario.langue] || scenario.langue
+        const { propre } = preparerHistorique(historique || [])
+
+        // la dernière réplique du personnage, sans les lignes 💡 / 💬
+        const dernier = [...propre].reverse().find(m => m.role === 'assistant')
+        const replique = (dernier?.contenu || '').split('\n').filter(l => !/^\s*(💡|💬)/.test(l)).join(' ').trim()
+        if (!replique) return res.json({ suggestions: [] })
+
+        const dejaDit = propre.filter(m => m.role === 'user').map(m => m.contenu)
+        const suggestions = nettoyerSuggestions(
+            (await suggestionsSeules(replique, scenario, niveau, langueEN, propre)).map(sg => raccourcirSuggestion(sg, niveau)),
+            dejaDit, replique)
+        res.json({ suggestions })
+    } catch (err)
+    {
+        console.error('Erreur suggestions :', err.message)
+        res.status(500).json({ message: 'Erreur IA' })
+    }
+}
+
+module.exports = { envoyerMessageChat, envoyerMessageChatStream, demanderSuggestions, traduireExplication, decouperPhrases, ressemblance, filtrerCorrections, chercherFautesFrequentes, corrigerExplication, raccourcir, nettoyerSuggestions, construirePromptPersonnage }

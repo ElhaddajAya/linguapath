@@ -56,6 +56,7 @@ const translations = {
     chat: {
         end: { fr: 'Terminer', en: 'End session' },
         placeholder: { fr: 'Écris ton message...', en: 'Write your message...' },
+        aide: { fr: "💡 Besoin d'aide ? Voir des idées de réponse", en: '💡 Need help? See answer ideas' },
         loading: { fr: 'Préparation de la conversation...', en: 'Preparing the conversation...' },
         translation: { fr: 'Traduction', en: 'Translation' },
         romanisation: { fr: 'Romanisation & traduction', en: 'Romanization & translation' },

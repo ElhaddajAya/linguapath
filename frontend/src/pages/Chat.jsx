@@ -516,7 +516,9 @@ export default function Chat() {
     try {
       await envoyerMessageStream(
         // langueInterface : pour que les explications des corrections soient dans la langue de l'interface
-        { scenarioId, historique: historique, message: messageUser, langueInterface },
+        // sansSuggestions : hors ligne, les suggestions ne sont plus demandées à chaque message
+        //   (l'élève clique sur « Aide » s'il en a besoin → beaucoup moins d'appels au modèle)
+        { scenarioId, historique: historique, message: messageUser, langueInterface, sansSuggestions: OFFLINE_MODE },
         (evenement) => {
           if (evenement.type === "corrections") {
             // les fautes trouvées → je les mets en haut de la bulle
@@ -560,6 +562,17 @@ export default function Chat() {
     } finally {
       setLoading(false);
       setBulleEnCours(false);
+    }
+  };
+
+  // ── Bouton « Aide » (hors ligne) : je demande les 3 suggestions seulement maintenant ──
+  const demanderAide = async () => {
+    setLoadingSuggestions(true);
+    try {
+      const res = await api.post("/chat/suggestions", { scenarioId, historique });
+      await enrichirSuggestions(res.data.suggestions || []);
+    } catch {
+      setLoadingSuggestions(false);
     }
   };
 
@@ -816,6 +829,23 @@ export default function Chat() {
               ))}
             </div>
           )}
+
+          {/* Bouton « Aide » (hors ligne) : visible quand le personnage a répondu et qu'aucune suggestion n'est affichée */}
+          {OFFLINE_MODE &&
+            !loading &&
+            !loadingSuggestions &&
+            suggestionsData.length === 0 &&
+            historique.length > 0 &&
+            historique[historique.length - 1].role === "assistant" && (
+              <button
+                onClick={demanderAide}
+                className='self-start px-3 py-1.5 rounded-xl text-xs font-medium
+                  bg-orange-50 border border-orange-200 text-orange-700
+                  hover:bg-orange-100 transition-all'
+              >
+                {t("chat.aide")}
+              </button>
+            )}
 
           {/* Cartes de suggestions */}
           {suggestionsData.length > 0 && !loading && !loadingSuggestions && (
