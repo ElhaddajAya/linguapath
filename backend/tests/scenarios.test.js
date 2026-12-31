@@ -10,12 +10,9 @@ const Scenario = require('../models/Scenario')
 
 // ── Helper : crée un utilisateur et retourne son token ──
 // On réutilise cette fonction dans plusieurs tests
-const getToken = async (email = 'aya@test.com') => {
-  const res = await request(app)
-    .post('/api/auth/register')
-    .send({ nom: 'Aya', email, password: 'password123' })
-  return res.body.token
-}
+// (inscription puis connexion : voir tests/helpers.js)
+const { creerCompte } = require('./helpers')
+const getToken = async (email = 'aya@test.com') => (await creerCompte(email)).token
 
 // ── Helper : crée un scénario directement en BDD ──
 // Plus rapide que passer par l'API pour préparer les données de test

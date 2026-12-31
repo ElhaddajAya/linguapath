@@ -10,13 +10,9 @@ const app = require('../app')
 const LearningEntry = require('../models/LearningEntry')
 
 // ── Helper : crée un utilisateur et retourne { token, userId } ──
-const getUser = async (email = 'aya@test.com') =>
-{
-  const res = await request(app)
-    .post('/api/auth/register')
-    .send({ nom: 'Aya', email, password: 'password123' })
-  return { token: res.body.token, userId: res.body.user.id }
-}
+// (inscription puis connexion : voir tests/helpers.js)
+const { creerCompte } = require('./helpers')
+const getUser = (email = 'aya@test.com') => creerCompte(email)
 
 // ── Helper : insère une phrase directement en BDD ──
 const creerPhrase = async (userId, overrides = {}) =>

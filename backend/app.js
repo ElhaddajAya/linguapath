@@ -43,6 +43,7 @@ const limiterChat = rateLimit({
 
 // Limite sur l'auth — évite le brute force sur login/register
 const limiterAuth = rateLimit({
+  skip: () => process.env.NODE_ENV === 'test', // pendant les tests (Jest), on se connecte des dizaines de fois
   windowMs: 15 * 60 * 1000, // fenêtre de 15 minutes
   max: 10,                   // max 10 tentatives de connexion
   message: { message: 'Trop de tentatives. Réessayez dans 15 minutes.' },

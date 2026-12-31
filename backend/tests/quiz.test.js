@@ -9,12 +9,9 @@ const app     = require('../app')
 const Quiz    = require('../models/Quiz')
 
 // ── Helper : crée un utilisateur et retourne { token, userId } ──
-const getUser = async (email = 'aya@test.com') => {
-  const res = await request(app)
-    .post('/api/auth/register')
-    .send({ nom: 'Aya', email, password: 'password123' })
-  return { token: res.body.token, userId: res.body.user.id }
-}
+// (inscription puis connexion : voir tests/helpers.js)
+const { creerCompte } = require('./helpers')
+const getUser = (email = 'aya@test.com') => creerCompte(email)
 
 // ── Helper : insère des questions de quiz en BDD ──
 // On crée 2 questions par niveau pour avoir assez de données

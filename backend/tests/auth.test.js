@@ -6,6 +6,8 @@ require('./setup') // ← charge la BDD en mémoire avant les tests
 
 const request = require('supertest') // simule des vraies requêtes HTTP
 const app = require('../app')    // notre app Express (sans démarrer le serveur)
+const User = require('../models/User')
+const { creerCompte } = require('./helpers') // inscription puis connexion
 
 // ════════════════════════════════════════════════════════
 // GROUPE : Register — POST /api/auth/register
@@ -14,7 +16,7 @@ describe('POST /api/auth/register', () =>
 {
 
   // ── Test 1 : inscription valide ──────────────────────
-  it('devrait créer un compte et retourner 201 + token', async () =>
+  it('devrait créer un compte (201) puis permettre la connexion', async () =>
   {
     const res = await request(app)
       .post('/api/auth/register')
@@ -27,18 +29,23 @@ describe('POST /api/auth/register', () =>
     // Vérifier le code HTTP
     expect(res.status).toBe(201)
 
-    // Vérifier que la réponse contient un token JWT
-    expect(res.body.token).toBeDefined()
+    // Depuis la vérification par e-mail, l'inscription ne renvoie plus de token :
+    // le compte est créé, et l'apprenant se connecte ensuite
+    expect(res.body.token).toBeUndefined()
 
-    // Vérifier que les infos du user sont correctes
-    expect(res.body.user.nom).toBe('Aya Test')
-    expect(res.body.user.email).toBe('aya@test.com')
-
-    // Le mot de passe ne doit JAMAIS être renvoyé
-    expect(res.body.user.password).toBeUndefined()
+    // Le compte est bien en base, avec un mot de passe chiffré (jamais en clair)
+    const user = await User.findOne({ email: 'aya@test.com' })
+    expect(user.nom).toBe('Aya Test')
+    expect(user.password).not.toBe('password123')
 
     // Le rôle par défaut doit être "user" (apprenant)
-    expect(res.body.user.role).toBe('user')
+    expect(user.role).toBe('user')
+
+    // La connexion marche et ne renvoie jamais le mot de passe
+    const login = await request(app).post('/api/auth/login').send({ email: 'aya@test.com', password: 'password123' })
+    expect(login.status).toBe(200)
+    expect(login.body.token).toBeDefined()
+    expect(login.body.user.password).toBeUndefined()
   })
 
   // ── Test 2 : champs manquants ────────────────────────
@@ -159,11 +166,7 @@ describe('Protection des routes (token JWT)', () =>
   it('devrait autoriser l\'accès avec un token valide', async () =>
   {
     // 1. Créer un compte et récupérer le token
-    const register = await request(app)
-      .post('/api/auth/register')
-      .send({ nom: 'Aya', email: 'aya@test.com', password: 'password123' })
-
-    const token = register.body.token
+    const { token } = await creerCompte('aya@test.com')
 
     // 2. Appeler une route protégée avec ce token
     const res = await request(app)
