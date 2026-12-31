@@ -15,6 +15,8 @@
 //      → { operation: Operation }
 // POST /api/admin/mises-a-jour/export
 //      → { operation: Operation }
+// GET  /api/admin/mises-a-jour/export/:fichier
+//      → le fichier .zip de l'export (pour le mettre sur la clé USB)
 //
 // Operation = {
 //   id:        "op_123",                          identifiant unique
@@ -30,7 +32,7 @@
 
 import api from "./api";
 
-// false = vraies données (import + historique faits par Aya). L'export (SCRUM-21) répond « pas encore disponible ».
+// false = vraies données (import, historique et export faits par Aya).
 export const MODE_EXEMPLE = false;
 
 // ── Données d'exemple (seulement pour MODE_EXEMPLE) ──
@@ -153,4 +155,33 @@ export async function exporterMaintenant()
   }
   const res = await api.post("/admin/mises-a-jour/export");
   return res.data.operation;
+}
+// ── Télécharger un fichier d'export (pour le copier sur la clé USB) ──
+// La route demande d'être connecté (token) : un simple lien <a href> ne marcherait pas,
+// car le navigateur n'enverrait pas le token. Je passe donc par axios (api),
+// je reçois le fichier en "blob", puis je déclenche le téléchargement moi-même.
+export async function telechargerExport(nomFichier)
+{
+  if (MODE_EXEMPLE)
+  {
+    throw new Error("Mode exemple : aucun vrai fichier à télécharger.");
+  }
+
+  // responseType "blob" = je reçois le fichier brut (pas du JSON)
+  const res = await api.get(
+    `/admin/mises-a-jour/export/${encodeURIComponent(nomFichier)}`,
+    { responseType: "blob" },
+  );
+
+  // Je crée une adresse temporaire pour ce fichier, puis un lien invisible que je "clique"
+  const url = URL.createObjectURL(res.data);
+  const lien = document.createElement("a");
+  lien.href = url;
+  lien.download = nomFichier; // le nom du fichier enregistré sur le PC
+  document.body.appendChild(lien);
+  lien.click();
+
+  // Je nettoie : j'enlève le lien et je libère la mémoire
+  lien.remove();
+  URL.revokeObjectURL(url);
 }

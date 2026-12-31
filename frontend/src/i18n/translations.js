@@ -372,6 +372,8 @@ const translations = {
         empty: { fr: 'Aucune opération pour ce filtre.', en: 'No operation for this filter.' },
         loading: { fr: 'Chargement...', en: 'Loading...' },
         errorLoad: { fr: "Impossible de charger l'historique.", en: 'Unable to load the history.' },
+        download: { fr: 'Télécharger', en: 'Download' },
+        downloadError: { fr: 'Échec du téléchargement.', en: 'Download failed.' },
     },
 
     // ── ADMIN SCENARIOS ───────────────────────────────────────────

@@ -4,7 +4,8 @@
 //   - Boutons de secours : importer un .zip à la main / exporter maintenant
 //   - Historique filtrable (tous / imports / exports / rejetés)
 // Accessible uniquement via AdminRoute (role === 'admin').
-// Les données viennent de services/misesAJour.js (mode exemple tant que le backend n'existe pas).
+// Les données viennent de services/misesAJour.js (vraie API d'Aya).
+// Les exports réussis ont un bouton "Télécharger" pour récupérer le .zip et le mettre sur la clé USB.
 
 import { useState, useEffect, useRef } from "react";
 import Navbar from "../components/NavBar";
@@ -28,6 +29,7 @@ import {
   chargerHistorique,
   importerFichier,
   exporterMaintenant,
+  telechargerExport,
 } from "../services/misesAJour";
 
 // Icône + clé de traduction pour chaque source
@@ -47,6 +49,8 @@ export default function AdminMisesAJour() {
   const [filtre, setFiltre] = useState("tous"); // tous | import | export | rejete
   const [importEnCours, setImportEnCours] = useState(false);
   const [exportEnCours, setExportEnCours] = useState(false);
+  // nom du fichier en train d'être téléchargé (pour afficher le petit sablier sur le bon bouton)
+  const [telechargementEnCours, setTelechargementEnCours] = useState(null);
   const [toast, setToast] = useState(null);
 
   // Le vrai champ "choisir un fichier" est caché : on l'ouvre avec notre propre bouton
@@ -119,6 +123,22 @@ export default function AdminMisesAJour() {
     }
   };
 
+  // ── Télécharger un fichier d'export ──
+  const telecharger = async (nomFichier) => {
+    setTelechargementEnCours(nomFichier);
+    try {
+      await telechargerExport(nomFichier);
+    } catch {
+      showToast(t("updates.downloadError"), "error");
+    } finally {
+      setTelechargementEnCours(null);
+    }
+  };
+
+  // Seuls les exports réussis ont un vrai fichier à télécharger
+  const peutTelecharger = (op) =>
+    op.type === "export" && op.statut === "reussi" && Boolean(op.fichier);
+
   // ── Chiffres pour les cartes du haut ──
   const nbImports = operations.filter((o) => o.type === "import").length;
   const nbExports = operations.filter((o) => o.type === "export").length;
@@ -176,6 +196,26 @@ export default function AdminMisesAJour() {
       </span>
     );
   };
+
+  // Petit bouton "Télécharger" (réutilisé dans le tableau et dans les cartes mobile)
+  const BoutonTelecharger = ({ fichier }) => (
+    <button
+      onClick={() => telecharger(fichier)}
+      disabled={telechargementEnCours === fichier}
+      className='inline-flex items-center gap-1 text-xs font-medium text-purple-600
+        hover:text-purple-800 transition-colors disabled:opacity-50 disabled:cursor-wait'
+    >
+      {telechargementEnCours === fichier ? (
+        <Loader2
+          size={12}
+          className='animate-spin'
+        />
+      ) : (
+        <Download size={12} />
+      )}
+      {t("updates.download")}
+    </button>
+  );
 
   const FILTRES = [
     { id: "tous", cle: "updates.filterAll" },
@@ -415,9 +455,11 @@ export default function AdminMisesAJour() {
                     )}
                   </div>
                   <span className='text-sm text-warm-600'>{op.nbElements ?? "—"}</span>
-                  <span>
+                  {/* Statut + bouton "Télécharger" sous le badge pour les exports réussis */}
+                  <div className='flex flex-col items-start gap-1.5'>
                     <BadgeStatut statut={op.statut} />
-                  </span>
+                    {peutTelecharger(op) && <BoutonTelecharger fichier={op.fichier} />}
+                  </div>
                 </div>
               ))}
             </div>
@@ -448,6 +490,8 @@ export default function AdminMisesAJour() {
                     <span>{formatDate(op.date)}</span>
                     <Source source={op.source} />
                   </div>
+                  {/* Mobile : le bouton "Télécharger" en bas de la carte */}
+                  {peutTelecharger(op) && <BoutonTelecharger fichier={op.fichier} />}
                 </div>
               ))}
             </div>
