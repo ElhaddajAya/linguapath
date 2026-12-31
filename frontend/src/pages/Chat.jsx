@@ -552,6 +552,9 @@ export default function Chat() {
       );
     } catch (err) {
       console.error("Erreur chat :", err.message);
+      // Si la réponse du personnage est déjà affichée, l'élève l'a bien reçue :
+      // on perd seulement la correction de ce message → pas de bulle d'erreur
+      if (bulleAjoutee && texteRecu.trim()) return;
       setHistorique((prev) => [
         ...prev,
         {

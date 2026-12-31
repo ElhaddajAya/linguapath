@@ -1107,6 +1107,11 @@ const envoyerMessageChatStream = async (req, res) =>
     // Envoie un événement = une ligne JSON
     const envoyer = (evenement) => res.write(JSON.stringify(evenement) + '\n')
 
+    // Pendant que le modèle prépare la correction, le serveur n'envoie rien pendant quelques secondes.
+    // Certains réseaux coupent une connexion "silencieuse" → j'envoie un petit signal toutes les 5 s.
+    // (le frontend ignore les événements "ping")
+    const signalVie = setInterval(() => envoyer({ type: 'ping' }), 5000)
+
     try
     {
         const langueUser = req.user.langues?.find(l => l.langue === scenario.langue)
@@ -1166,6 +1171,7 @@ const envoyerMessageChatStream = async (req, res) =>
         envoyer({ type: 'erreur', message: "Erreur lors de la communication avec l'IA" })
     } finally
     {
+        clearInterval(signalVie) // plus besoin du signal
         res.end() // je ferme le flux
     }
 }
