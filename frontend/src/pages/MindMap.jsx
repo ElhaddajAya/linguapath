@@ -489,7 +489,8 @@ function construireArbreComplet(entries, phraseLabelFn, nomLangueFn, themeFn = (
           id: patternId,
           type: "patternNode",
           data: {
-            label: pat,
+            // "Général" = phrase sans modèle → affiché "General" si l'interface est en anglais
+            label: pat === "Général" ? themeFn(pat) : pat,
             count: phrases.length,
             langueKey: lang,
             themeKey: theme,
@@ -710,6 +711,7 @@ function MindMapInner({
   const themeFn = useCallback(
     (th) => {
       if (langueInterface !== "en") return th;
+      if (th === "Général") return "General";
       const avecAnglais = allEntries.find((e) => e.theme === th && e.themeEn);
       return avecAnglais ? avecAnglais.themeEn : th;
     },

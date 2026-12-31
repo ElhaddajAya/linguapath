@@ -67,7 +67,7 @@ for (const langue of [...new Set(toutes.map(a => a.langue))])
 
     // les structures (patterns) les plus utilisées
     const patterns = {}
-    for (const p of phrases) patterns[p.pattern] = (patterns[p.pattern] || 0) + p.nbEleves
+    for (const p of phrases) if (p.pattern && p.pattern !== 'Général') patterns[p.pattern] = (patterns[p.pattern] || 0) + p.nbEleves // sans modèle → on ne compte pas
     const top = Object.entries(patterns).sort((a, b) => b[1] - a[1]).slice(0, 5)
     lignes.push('**Structures les plus fréquentes :** ' + top.map(([p, n]) => `${p} (${n})`).join(' · '), '')
 

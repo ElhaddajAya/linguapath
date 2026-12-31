@@ -87,7 +87,7 @@ async function preparerApprentissages(depuis)
             groupes.set(cle, {
                 phrase: e.phrase.trim(),
                 traduction: e.traduction,
-                pattern: e.pattern || 'Général',
+                pattern: e.pattern && e.pattern !== 'Général' ? e.pattern : '', // pas de modèle → vide
                 langue: e.langue,
                 niveau: e.niveau,
                 theme: e.theme,
