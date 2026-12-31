@@ -72,6 +72,8 @@ OLLAMA_NUM_THREAD=<nombre de cœurs du processeur à donner au modèle>
 JWT_SECRET=<une longue valeur secrète>
 FRONTEND_URL=http://<adresse-du-serveur>:8686
 MAJ_SECRET=<le mot de passe secret des mises à jour, fourni par l'équipe>
+SERVEUR_NOM=<nom du serveur, ex : ecole-agdal-classe-A>
+EXPORT_JOURS=7
 ```
 
 | Variable | À quoi elle sert |
@@ -79,6 +81,8 @@ MAJ_SECRET=<le mot de passe secret des mises à jour, fourni par l'équipe>
 | `AI_PROVIDER=local` | toujours utiliser le modèle local (pas d'internet). Active aussi l'inscription sans email et la surveillance des mises à jour |
 | `JWT_SECRET` | sert à sécuriser les connexions. Pour en créer une : `openssl rand -hex 32` |
 | `MAJ_SECRET` | sert à vérifier que les fichiers de mise à jour viennent bien de l'équipe. **Il doit être le même que celui de l'équipe**, sinon toutes les mises à jour seront rejetées |
+| `SERVEUR_NOM` | le nom de ce serveur. Il apparaît dans le nom des fichiers d'export, pour que l'équipe sache de quelle école ils viennent |
+| `EXPORT_JOURS` | tous les combien de jours l'export des apprentissages se fait tout seul (7 = une fois par semaine) |
 | `MAJ_ACTIF=false` | (facultatif) arrêter la surveillance automatique du dossier des mises à jour |
 
 > ⚠️ Le fichier `.env` contient des secrets : il ne doit **jamais** être envoyé sur GitHub, ni montré dans une capture d'écran.
@@ -247,8 +251,33 @@ Pour chaque ligne : la date, le type, la source (**Automatique** ou **Manuel**),
 
 > 💡 Avant chaque mise à jour, le serveur fait une **copie de sauvegarde** du contenu. Si une erreur arrive pendant l'installation, il remet automatiquement le contenu comme avant.
 
-## 2.5 Les exports et sauvegardes
+## 2.5 L'export des apprentissages (envoyer ce que les élèves ont appris)
 
-Le bouton **Exporter maintenant** et les sauvegardes automatiques ne sont **pas encore disponibles** (prévus dans SCRUM-21). Pour l'instant, un clic affiche « pas encore disponible ».
+C'est le chemin **inverse** des mises à jour : le serveur de l'école prépare un fichier avec les phrases apprises par les élèves, et l'enseignant l'apporte à l'équipe sur une clé USB. L'équipe s'en sert pour créer de nouveaux scénarios et de nouvelles questions.
 
-> *Cette partie sera complétée quand les exports seront terminés.*
+### Quand l'export se fait
+
+- **Tout seul**, une fois par semaine (réglage `EXPORT_JOURS` dans la partie 1.6).
+- **Tout de suite**, avec le bouton **Exporter maintenant** de la page **Mises à jour**.
+
+Seules les phrases **nouvelles** depuis le dernier export sont envoyées. S'il n'y a rien de nouveau, aucun fichier n'est créé.
+
+Le fichier s'appelle `apprentissages_<nom-du-serveur>_<date>.zip`. Il est rangé sur le serveur dans le dossier `~/linguapath/maj/exports/`, d'où on le copie sur la clé USB.
+
+### La vie privée des élèves
+
+Avant d'écrire le fichier, le serveur **filtre et anonymise** les phrases. Il garde seulement la phrase, sa traduction, sa structure, la langue, le niveau, le thème, le scénario et **le nombre d'élèves** qui l'ont apprise.
+
+Il n'écrit **jamais** : le nom de l'élève, son e-mail, ses conversations ou les dates.
+
+Une phrase est **refusée** si :
+
+- l'élève l'a ajoutée à la main (elle n'a pas été vérifiée) ;
+- elle est trop courte (moins de 2 mots) ou trop longue (plus de 15 mots) ;
+- elle contient un e-mail, un numéro de téléphone ou un lien ;
+- c'est une présentation personnelle (« je m'appelle », « my name is », « j'habite »…) ;
+- elle contient le prénom ou le nom d'un élève du serveur.
+
+Dans l'**historique**, la ligne de l'export indique combien de phrases ont été exportées, combien ont été refusées, et pourquoi. Exemple : « 161 phrase(s) exportée(s) sur 178 · 8 refusée(s) : 1 trop courte ou trop longue, … ».
+
+> 🔒 Le fichier d'export est **signé**, comme les mises à jour. L'équipe peut donc vérifier qu'il vient bien d'un serveur LinguaTalk et qu'il n'a pas été modifié.
