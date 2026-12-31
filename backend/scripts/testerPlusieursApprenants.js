@@ -5,26 +5,37 @@
 // Utilisation (dans backend/) :
 //   node scripts/testerPlusieursApprenants.js        ← 1 élève, puis 2, puis 3 en même temps
 //   node scripts/testerPlusieursApprenants.js 4      ← jusqu'à 4 élèves en même temps
+//   node scripts/testerPlusieursApprenants.js 3 avec-suggestions  ← comme AVANT le bouton « Aide » (pour comparer)
+//
+// Le test passe par le même chemin que l'interface : la réponse mot par mot (/api/chat/stream).
 
 require('dotenv').config()
 const fs = require('fs')
 const path = require('path')
 const mongoose = require('mongoose')
 const Scenario = require('../models/Scenario')
-const { envoyerMessageChat } = require('../controllers/chatController')
+const { envoyerMessageChatStream } = require('../controllers/chatController')
 const { CONVERSATIONS } = require('../data/conversationsTest')
 
 const MAX_ELEVES = Number(process.argv[2] || 3)
 const NB_MESSAGES = 3 // 3 messages par élève suffisent pour mesurer (et le test reste court)
+const AVEC_SUGGESTIONS = process.argv[3] === 'avec-suggestions'
 
-// Appelle le contrôleur comme si la requête venait du navigateur
-function appeler(fonction, req)
+// Appelle la route "mot par mot" comme le navigateur, et attend l'événement "fin" (la réponse complète)
+function appelerStream(req)
 {
     return new Promise(resolve =>
     {
         let code = 200
-        const res = { status(c) { code = c; return this }, json(d) { resolve({ code, ...d }) } }
-        fonction(req, res)
+        let fin = null
+        const res = {
+            status(c) { code = c; return this },
+            json(d) { resolve({ code, ...d }) },
+            setHeader() {}, flushHeaders() {},
+            write(ligne) { const e = JSON.parse(ligne); if (e.type === 'fin') fin = e.reponse },
+            end() { resolve({ code, reponse: fin }) },
+        }
+        envoyerMessageChatStream(req, res)
     })
 }
 
@@ -38,7 +49,7 @@ async function unEleve(test, scenario)
     for (const texte of test.messages.slice(0, NB_MESSAGES))
     {
         const debut = Date.now()
-        const r = await appeler(envoyerMessageChat, { user, body: { scenarioId: scenario._id, historique: [...messages], message: texte } })
+        const r = await appelerStream({ user, body: { scenarioId: scenario._id, historique: [...messages], message: texte, sansSuggestions: !AVEC_SUGGESTIONS } })
         temps.push((Date.now() - debut) / 1000)
         if (r.code !== 200 || !r.reponse) erreurs++
         messages.push({ role: 'user', contenu: texte }, { role: 'assistant', contenu: r.reponse || '' })
@@ -59,7 +70,7 @@ mongoose.connect(process.env.MONGO_URI).then(async () =>
     }
 
     const rapport = [`# Test avec plusieurs apprenants — ${new Date().toLocaleString('fr-FR')}`, '',
-        `Chaque élève envoie ${NB_MESSAGES} messages. Les élèves parlent en même temps. Temps = réponse complète (réplique + correction + suggestions).`, '',
+        `Chaque élève envoie ${NB_MESSAGES} messages. Les élèves parlent en même temps. Temps = réponse complète (réplique + correction${AVEC_SUGGESTIONS ? ' + suggestions' : ', suggestions seulement avec le bouton « Aide »'}).`, '',
         '| Élèves en même temps | Temps moyen d\'une réponse | Temps le plus long | Erreurs |', '|---|---|---|---|']
     const details = []
 
