@@ -299,9 +299,9 @@ Une fois par jour, le serveur copie **toute la base** (comptes, conversations, L
 ```bash
 cd ~/linguapath
 # 1. Voir les sauvegardes disponibles
-docker exec linguatalk-app sh -c "cd backend && node scripts/restaurerSauvegarde.js"
+docker exec linguatalk-app sh -c "cd /app/backend && node scripts/restaurerSauvegarde.js"
 # 2. Remettre la base comme dans une sauvegarde (remplace TOUT le contenu actuel)
-docker exec linguatalk-app sh -c "cd backend && node scripts/restaurerSauvegarde.js sauvegarde_2026-12-31-15-20.zip --oui"
+docker exec linguatalk-app sh -c "cd /app/backend && node scripts/restaurerSauvegarde.js sauvegarde_2026-12-31-15-20.zip --oui"
 # 3. Redémarrer l'application
 docker restart linguatalk-app
 ```
