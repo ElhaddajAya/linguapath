@@ -139,3 +139,48 @@ node scripts/creerMiseAJour.js 1.0.0 "Description" ./ma-maj  # → maj_1.0.0.zip
 - Lire la clé USB automatiquement, sans copier le fichier à la main.
 - Une signature à clé publique : les serveurs pourraient vérifier sans pouvoir signer eux-mêmes.
 - Envoyer les fichiers par satellite (FLUTE/UDP) au lieu d'une clé USB.
+
+---
+
+# Le partage des apprentissages (SCRUM-21, 22, 23)
+
+C'est le chemin **inverse** des mises à jour : les écoles nous envoient ce que leurs élèves ont appris.
+
+## 1. L'export, sur le serveur de l'école
+
+- **Une fois par semaine**, tout seul (`EXPORT_JOURS=7` dans le `.env`), ou avec le bouton **« Exporter maintenant »** de la page admin.
+- On exporte seulement les phrases **nouvelles** depuis le dernier export. S'il n'y a rien de nouveau, aucun fichier n'est créé.
+- Le fichier va dans `~/linguapath/maj/exports/apprentissages_<serveur>_<date>.zip`. L'enseignant le copie sur la clé USB (ou le télécharge depuis la page admin).
+- Le nom du serveur se règle dans le `.env` : `SERVEUR_NOM=ecole-agdal-classe-A`.
+
+```
+apprentissages_ecole-agdal-classe-A_2027-01-02-18-00.zip
+├── manifest.json        ← type "apprentissages", serveur, date, nombre de phrases, signature
+└── data/apprentissages.json
+```
+
+## 2. Le filtre et l'anonymisation (avant d'écrire le fichier)
+
+Pour chaque phrase, on garde **seulement** : la phrase, la traduction, la structure (pattern), la langue, le niveau, le thème, le scénario, et **le nombre d'élèves** qui l'ont apprise.
+On n'écrit **jamais** : l'élève, son e-mail, sa conversation, les dates.
+
+Une phrase est **refusée** si :
+- elle a été ajoutée à la main par l'élève (pas vérifiée par le Learning Log) ;
+- elle fait moins de 2 mots ou plus de 15 ;
+- elle contient un e-mail, un numéro de téléphone ou un lien ;
+- c'est une présentation personnelle (« je m'appelle », « my name is », « me llamo », « ich heiße », « j'habite »…) ;
+- elle contient le prénom ou le nom d'un élève du serveur.
+
+L'historique de la page admin dit combien de phrases ont été refusées, et pourquoi.
+
+## 3. Le regroupement, de notre côté
+
+```bash
+node scripts/regrouperApprentissages.js ./exports-recus
+```
+
+- Vérifie la **signature** de chaque fichier (un fichier modifié ou qui ne vient pas de nos serveurs est refusé).
+- Fusionne les phrases identiques de toutes les écoles, avec le nombre de **serveurs** et d'**élèves**.
+- Écrit `apprentissages_regroupes.json` et un `resume.md` lisible (les phrases et les structures les plus fréquentes par langue).
+
+**À quoi ça sert :** voir ce que les élèves apprennent vraiment, créer de nouveaux scénarios ou questions de quiz (renvoyés aux écoles par une mise à jour), et préparer des données propres pour un futur entraînement du modèle (fine-tuning léger ou apprentissage par renforcement, en perspective).

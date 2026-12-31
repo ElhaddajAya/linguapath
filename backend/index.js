@@ -34,6 +34,8 @@ if (majActive)
 {
   const mongoose = require('mongoose')
   const { demarrerMisesAJour } = require('./services/miseAJour')
-  if (mongoose.connection.readyState === 1) demarrerMisesAJour()   // déjà connectée
-  else mongoose.connection.once('open', demarrerMisesAJour)
+  const { demarrerExports } = require('./services/partageApprentissages') // export des apprentissages (SCRUM-21)
+  const demarrer = () => { demarrerMisesAJour(); demarrerExports() }
+  if (mongoose.connection.readyState === 1) demarrer()   // déjà connectée
+  else mongoose.connection.once('open', demarrer)
 }

@@ -1,9 +1,11 @@
-// Historique des mises à jour (SCRUM-19)
+// Historique des mises à jour (SCRUM-19) et des exports d'apprentissages (SCRUM-21)
 // Une ligne par fichier traité. La page admin (SCRUM-20) l'affiche avec GET /api/admin/imports
 
 const mongoose = require('mongoose')
 
 const ImportSchema = new mongoose.Schema({
+    // import = mise à jour reçue · export = apprentissages envoyés (SCRUM-21)
+    type: { type: String, enum: ['import', 'export'], default: 'import' },
     fichier: { type: String, required: true },   // nom du .zip
     version: { type: String, default: '' },      // ex : "1.0.0"
     description: { type: String, default: '' },  // texte du manifest

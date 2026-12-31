@@ -90,7 +90,8 @@ async function verifier(cheminZip)
 
     // c'est une nouvelle version ?
     if (!/^\d+\.\d+\.\d+$/.test(manifest.version || '')) throw new Error('Version mal écrite (exemple : 1.0.0).')
-    const derniere = await Import.findOne({ statut: 'applique' }).sort({ createdAt: -1 })
+    // (seulement les imports : un export n'a pas de version de contenu)
+    const derniere = await Import.findOne({ statut: 'applique', type: { $ne: 'export' } }).sort({ createdAt: -1 })
     if (derniere && !versionPlusGrande(manifest.version, derniere.version))
         throw new Error(`Version ${manifest.version} déjà installée ou plus ancienne (dernière : ${derniere.version}).`)
 
